@@ -1,0 +1,13 @@
+{
+  "name": "fiora-toolbox",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "test": "node tests/route-test.cjs && node --test tests/analytics.test.mjs tests/analytics-client.test.mjs tests/instagram-analytics.test.mjs",
+    "dev": "node scripts/dev.mjs"
+  },
+  "dependencies": {
+    "@edgeone/pages-blob": "^0.0.14"
+  }
+}
