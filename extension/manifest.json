@@ -1,0 +1,30 @@
+{
+  "manifest_version": 3,
+  "name": "轻工具 · 公众号推文存档",
+  "version": "2.4.0",
+  "description": "在轻工具网站提交微信文章，由本机 Chrome 截图并下载。",
+  "minimum_chrome_version": "120",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAyr53u+wvyDJoXZkYKC6OdAllCqOo7CbU2Y7/nfObmQ+feoox1YXAVMgUn2PO6mHPGXJ2qTwqkoHOvV6kBxVHiwlgRQdJQNKnlgZX6b39XcRw9DSRm05CpPuyEWxNLogaC1JF6UeJN6JJI1iWQ6A384rgcJJvapmTLLJFxKYtLRUWThkG9a6wbe1q0va0MvLCsXdgy96pLHFsdWm2bs2bjQDWqHvnaWAX3EdjcWzlkAehVL09CWugEmAMiGaxDw37KD16/cbFijl0MQntZ8IYjJHbIcb0DY1ldUh5wOS/QtY253XMfVQA4ZY58INp2zgAUC4oSXktEPqKcb9YozEo+QIDAQAB",
+  "permissions": [
+    "debugger",
+    "downloads",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://mp.weixin.qq.com/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://tools.auspex-ai.cn/*",
+      "http://127.0.0.1/*"
+    ]
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "action": {
+    "default_title": "打开轻工具 · 公众号推文存档"
+  }
+}
