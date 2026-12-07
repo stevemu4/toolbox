@@ -1,0 +1,402 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><title>A｜功能介绍 · 提速版</title>
+<link rel="stylesheet" href="common.css">
+<style>
+/* S1 */
+.tag{position:absolute;display:flex;align-items:center;gap:14px;padding:16px 28px;background:#fff;border-radius:18px;box-shadow:var(--sh);border:1px solid var(--line);font-size:30px;font-weight:500;white-space:nowrap;opacity:0}
+.tag::before{content:"";width:18px;height:18px;border-radius:5px;background:var(--g1);border:1.5px solid #B7D9B8}
+/* S2 */
+#bigrow{position:absolute;left:0;right:0;top:230px;display:flex;justify-content:center;gap:110px;z-index:40}
+#bigrow span{font-size:170px;line-height:1;opacity:0}
+#bigline{position:absolute;left:400px;top:452px;width:1120px;height:3px;background:var(--g);transform-origin:0 50%;z-index:39}
+/* S3 */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.cal div{height:52px;border-radius:10px;background:#F3F7F1;display:flex;align-items:center;justify-content:center;gap:5px}
+.cal div.off{background:transparent;border:1.5px dashed var(--line)}
+.cal u{width:11px;height:11px;border-radius:50%;background:var(--g);opacity:0;text-decoration:none}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;text-align:center;font-size:20px;color:var(--sub);margin:14px 0 8px}
+.sug{display:flex;align-items:center;height:88px;margin-top:14px;padding:0 20px;border-radius:16px;background:#F7FAF5;font-size:29px;font-weight:500;white-space:nowrap}
+.sug .ix{width:36px;height:36px;border-radius:50%;background:var(--g);color:#fff;font:700 20px Inter;display:flex;align-items:center;justify-content:center;margin-right:16px;flex:none}
+.sug .sp{flex:1}
+.row{display:flex;align-items:center;gap:20px;margin-top:22px;font-size:24px}
+.row label{width:120px;color:var(--sub)}
+/* S4 */
+.seg{position:relative;display:inline-flex;background:#EEF3EC;border-radius:999px;padding:6px}
+.seg span{position:relative;z-index:2;width:var(--w);text-align:center;font-size:26px;font-weight:600;line-height:52px;color:var(--sub)}
+.seg .th{position:absolute;z-index:1;left:6px;top:6px;width:var(--w);height:52px;border-radius:999px;background:var(--g);box-shadow:0 6px 16px rgba(68,154,67,.28)}
+.stepc{position:absolute;top:340px;width:400px;height:270px;padding:30px;transform-origin:50% 0}
+.stepc .n{font:800 22px Inter;color:var(--g);letter-spacing:.08em}
+.stepc h4{font-size:29px;font-weight:700;margin:10px 0 22px;white-space:nowrap}
+.box{position:absolute;width:60px;height:60px;border-radius:10px;background:#fff;border:2.5px solid var(--g);box-shadow:0 8px 18px rgba(31,59,38,.08)}
+.box::after{content:"";position:absolute;left:50%;top:0;bottom:0;width:8px;margin-left:-4px;background:var(--g1)}
+.tick{position:absolute;top:806px;width:160px;margin-left:-80px;text-align:center;font-size:24px;color:var(--sub)}
+.bl{position:absolute;top:560px;width:160px;margin-left:-80px;text-align:center;font-size:24px;font-weight:700;color:var(--g)}
+/* S6 */
+.cc{position:absolute;top:340px;width:228px;height:360px;padding:26px;border:3px solid transparent}
+.cc .bar{margin-top:18px}
+.chk{display:flex;align-items:center;gap:18px;font-size:27px;font-weight:500;margin-top:24px}
+.chk s{width:36px;height:36px;border-radius:50%;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;text-decoration:none;color:#fff;font:700 22px Inter}
+/* S7 */
+.ag{position:absolute;width:840px;height:190px;padding:34px 40px}
+.ag h4{font-size:34px;font-weight:700}
+.ag p{font-size:25px;color:var(--sub);margin-top:10px}
+.ag .online{position:absolute;right:40px;top:36px}
+.ag svg{position:absolute;right:40px;bottom:30px}
+.node{position:absolute;top:724px;width:300px;height:76px;border-radius:999px;background:#fff;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:27px;font-weight:600;color:var(--sub)}
+/* S8 */
+.col{position:absolute;top:380px;width:520px;height:400px;padding:54px 48px;overflow:hidden}
+.col::before{content:"";position:absolute;left:0;right:0;top:0;height:12px;background:var(--c)}
+.col h3{font-size:68px;line-height:1.1}
+.col p{font-size:31px;font-weight:500;margin-top:16px}
+.col p::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c);margin-right:18px;vertical-align:middle}
+</style>
+<link rel="stylesheet" href="motion.css"></head>
+<body>
+<div class="steps"><span>找</span><em></em><span>算</span><em></em><span>讲</span><em></em><span>写</span><em></em><span>跟</span></div>
+
+<!-- 贯穿线索：五个大字（S2 出现，随后缩到右上角） -->
+<div id="bigrow" class="serif"><span>找</span><span>算</span><span>讲</span><span>写</span><span>跟</span></div>
+<div id="bigline" style="transform:scaleX(0)"></div>
+
+<!-- ============ S1 痛点 0–8 ============ -->
+<section class="scene" data-in="0" data-out="7.6"><div class="cam">
+  <div class="tag" style="left:230px;top:170px;rotate:-4deg">网页</div>
+  <div class="tag" style="left:1330px;top:150px;rotate:3deg">公众号</div>
+  <div class="tag" style="left:1540px;top:450px;rotate:-2deg">小红书</div>
+  <div class="tag" style="left:130px;top:470px;rotate:4deg">BI 表格</div>
+  <div class="tag" style="left:330px;top:790px;rotate:-3deg">飞书文档</div>
+  <div class="tag" style="left:1300px;top:800px;rotate:2deg">群聊 99+</div>
+  <div class="tag" style="left:800px;top:150px;rotate:2deg">配方表.xlsx</div>
+  <div class="center" style="top:370px">
+    <div class="serif" data-in="0.7" style="font-size:80px;line-height:1.2">一个新品，从立项到上市</div>
+    <div data-in="2.0" style="font-size:52px;font-weight:500;margin-top:36px">要反复 <b class="g">找</b> · <b class="g">核</b> · <b class="g">算</b> · <b class="g">改</b> · <b class="g">追</b></div>
+  </div>
+  <div id="dot" class="abs" style="left:946px;top:746px;width:28px;height:28px;border-radius:50%;background:var(--g);opacity:0"></div>
+</div></section>
+
+<!-- ============ S2 标题 8–16 ============ -->
+<section class="scene" data-in="8" data-out="15.5"><div class="cam">
+  <div class="center" style="top:540px">
+    <div data-in="9.0" style="font-size:58px;font-weight:700;letter-spacing:.02em">品牌营销日常工作 <span class="g">AI</span> 提效工具组</div>
+    <div data-in="9.8" style="font-size:33px;line-height:1.75;color:var(--sub);margin:34px auto 0;width:1180px">把重复的查来源、对口径、算备货、写物料、追进度，<br>变成<b style="color:var(--ink)">有出处、能复核、可重复使用</b>的工作步骤</div>
+  </div>
+</div></section>
+
+<!-- ============ S3 找 16–44 ============ -->
+<section class="scene" data-in="16" data-out="43.6"><div class="cam">
+  <div class="hd"><span class="serif big">找</span><div><div class="t1">AUSPEX · 竞品案卷 · 营销日历 · 问 AI</div><div class="t2" data-in="20.6" data-fx="fade">近 30 天 · 36 场活动 · 11 个品牌</div></div></div>
+
+  <!-- ① 消费日报 -->
+  <div class="card" data-in="16.5" data-fx="pop" data-out="19.2" style="left:510px;top:360px;width:900px;height:330px;padding:48px 56px">
+    <span class="pill">消费日报</span>
+    <div style="font-size:66px;font-weight:700;margin-top:18px;line-height:1.2">每天 <span class="num g">10:00</span></div>
+    <div style="font-size:34px;font-weight:500;margin-top:14px">原文核对后再写摘要</div>
+    <div class="abs" style="right:56px;top:52px;display:flex;align-items:center;gap:12px"><span class="pill ghost">原文</span><span class="sub">→</span><span class="pill">✓ 核对</span><span class="sub">→</span><span class="pill solid">摘要</span></div>
+  </div>
+
+  <!-- ② 营销日历 -->
+  <div class="card" id="calcard" data-in="19.5" style="left:100px;top:240px;width:700px;height:520px;padding:30px 34px">
+    <div style="display:flex;justify-content:space-between;align-items:center"><b style="font-size:28px">营销日历 · 月视图</b><span class="pill">近 30 天</span></div>
+    <div class="wk"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>
+    <div class="cal" id="cal"></div>
+    <div style="display:flex;gap:44px;margin-top:22px;font-size:26px;align-items:baseline">
+      <span><b class="num g" style="font-size:44px" data-count="36" data-t="20.1" data-d="2.9">0</b> 场活动</span>
+      <span><b class="num g" style="font-size:44px" data-count="11" data-t="20.1" data-d="2.9">0</b> 个品牌</span>
+    </div>
+  </div>
+
+  <!-- ⑤ 原案卡片 -->
+  <div class="card" data-in="30.9" data-fx="pop" data-d=".5" data-out="40.1" style="left:150px;top:400px;width:680px;height:420px;padding:40px 46px;box-shadow:0 30px 80px rgba(31,59,38,.16);z-index:6">
+    <div style="display:flex;align-items:center;gap:16px"><span class="cite" style="margin:0;background:var(--g);color:#fff;border-color:var(--g)">[1]</span><b class="serif" style="font-size:40px">原案</b></div>
+    <div class="row"><label>原文链接</label><span class="bar gbar" style="width:380px"></span></div>
+    <div class="row"><label>来源时间</label><span class="bar" style="width:200px"></span></div>
+    <div style="margin-top:26px;padding:20px 22px;border-radius:14px;background:#F7FAF5"><span class="bar" style="width:92%"></span><span class="bar" style="width:70%;margin-top:14px;background:var(--y1);outline:2px solid var(--y)"></span><span class="bar" style="width:84%;margin-top:14px"></span></div>
+    <div class="pill solid" data-in="32.2" data-fx="pop" data-d=".4" style="position:absolute;right:46px;top:40px;font-size:26px;padding:8px 24px">✓ 已定位</div>
+  </div>
+
+  <!-- ⑧ 证据研究 -->
+  <div class="card" data-in="40.4" data-fx="pop" data-d=".5" style="left:150px;top:400px;width:680px;height:420px;padding:40px 46px;box-shadow:0 30px 80px rgba(31,59,38,.16);z-index:6">
+    <b class="serif" style="font-size:40px">证据研究</b><span class="sub" style="margin-left:18px;font-size:26px">判断分三档</span>
+    <div class="row" data-in="40.8" style="margin-top:34px"><span class="pill solid" style="font-size:28px;width:130px;text-align:center">推定</span><span class="bar gbar" style="flex:1"></span></div>
+    <div class="row" data-in="41.1" style="margin-top:28px"><span class="pill" style="font-size:28px;width:130px;text-align:center">推测</span><span class="bar" style="flex:1"></span></div>
+    <div class="row" data-in="41.4" style="margin-top:28px"><span class="pill ghost" style="font-size:28px;width:130px;text-align:center">臆测</span><span class="bar" style="flex:1;background:repeating-linear-gradient(90deg,var(--line) 0 14px,transparent 14px 24px)"></span></div>
+  </div>
+
+  <!-- ③④⑥⑦ 问 AI -->
+  <div class="card" id="insights" data-in="22.8" data-fx="left" style="left:860px;top:240px;width:960px;height:700px;padding:34px 38px">
+    <div style="display:flex;align-items:center;gap:14px"><span style="width:14px;height:14px;border-radius:50%;background:var(--g)"></span><b style="font-size:30px">问 AI</b></div>
+    <div data-in="23.1" data-fx="fade" style="margin-top:18px;padding:17px 26px;border-radius:18px;background:var(--g1);font-size:29px;font-weight:500;display:inline-block"><span data-type data-t="23.3" data-d="2.4">近 30 天竞品做了什么？哪些适合林里借鉴？</span></div>
+    <div style="margin-top:12px">
+      <div class="sug" data-in="26.3"><span class="ix">1</span>主题店消费档位对应不同互动权益<span class="sp"></span><i class="cite">[1]</i><i class="cite">[2]</i></div>
+      <div class="sug" data-in="27.5"><span class="ix">2</span>首登和任务增加抽奖次数<span class="sp"></span><i class="cite">[3]</i><i class="cite">[4]</i></div>
+      <div class="sug" data-in="28.7"><span class="ix">3</span>新品先少数城市试卖、给出赏味提示<span class="sp"></span><i class="cite">[5]</i><i class="cite">[6]</i></div>
+    </div>
+    <div data-in="33.2" style="margin-top:26px;padding-top:20px;border-top:1.5px solid var(--line);display:flex;align-items:center;gap:22px">
+      <span id="c66" class="num" style="font-size:84px;line-height:1;padding:4px 18px;border-radius:16px">0/6</span>
+      <span style="font-size:33px;font-weight:700">个引用均可回到原案</span>
+    </div>
+    <div data-in="37.2" class="sub" style="margin-top:16px;font-size:22px">引用让错误找得到：验收时就是靠点开原案，发现了两处需要人工改的地方</div>
+  </div>
+  <div id="cur" class="abs" style="left:0;top:0;width:34px;height:34px;margin:-17px;border-radius:50%;border:3px solid var(--ink);background:rgba(30,42,34,.12);opacity:0;z-index:9"></div>
+</div></section>
+
+<!-- ============ S4 算 44–68 ============ -->
+<section class="scene" data-in="44" data-out="67.6"><div class="cam">
+  <div class="hd"><span class="serif big">算</span><div><div class="t1">目标测算台 v2.5.4 · 林里品牌营销工作坊</div><div class="t2" data-in="48.6" data-fx="fade">数字由程序算，每一步都能拆开解释</div></div></div>
+
+  <!-- 阶段一：对标 + 两条路径 -->
+  <div data-in="44.4" data-fx="fade" data-out="54.6">
+    <div class="card" style="left:100px;top:240px;width:420px;height:700px;padding:34px 36px;overflow:hidden">
+      <b style="font-size:28px">历史对标</b>
+      <div style="margin-top:6px;display:flex;align-items:baseline;gap:14px"><span class="num g" style="font-size:132px;line-height:1.1" data-count="44" data-t="44.9" data-d="2.8">0</span><span style="font-size:28px;font-weight:600">个历史对标</span></div>
+      <div style="height:400px;overflow:hidden;margin-top:14px;-webkit-mask-image:linear-gradient(#000 70%,transparent)"><div id="bench"></div></div>
+    </div>
+    <div class="card" style="left:560px;top:240px;width:1260px;height:700px;padding:34px 40px">
+      <div style="display:flex;align-items:center;gap:30px">
+        <div class="seg" style="--w:180px"><i class="th" id="th1"></i><span id="sg1">按单品</span><span id="sg2">衰减曲线</span></div>
+        <div style="position:relative;flex:1;height:40px;font-size:28px;font-weight:500">
+          <span class="abs" data-in="48.2" data-fx="fade" data-out="50.4" style="left:0;white-space:nowrap">逐日折算到参与门店</span>
+          <span class="abs" data-in="50.9" data-fx="fade" style="left:0;white-space:nowrap">稳态需求 + 上新红利</span>
+        </div>
+      </div>
+      <svg id="chart" width="1180" height="520" viewBox="0 0 1180 520" style="margin-top:24px">
+        <line x1="0" y1="460" x2="1180" y2="460" stroke="#DDE6DD" stroke-width="2"/>
+        <g id="bars"></g>
+        <g id="areas"><path id="a1" fill="#CFE6D0"/><path id="a2" fill="#449A43" fill-opacity=".82"/></g>
+        <text x="0" y="502" font-size="24" fill="#6B7A70">第 1 天</text>
+        <text x="1180" y="502" font-size="24" fill="#6B7A70" text-anchor="end">第 90 天</text>
+        <text id="lg2" x="250" y="150" font-size="27" font-weight="700" fill="#449A43" opacity="0">上新红利</text>
+        <text id="lg1" x="820" y="408" font-size="27" font-weight="700" fill="#2F6E30" opacity="0">稳态需求</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- 阶段二：一页看懂 + 期限 + 目标档 -->
+  <div data-in="55" data-fx="fade" data-out="62.1">
+    <div class="abs serif" style="left:100px;top:244px;font-size:44px">一页看懂</div>
+    <div class="card stepc" style="left:100px"><div class="n">STEP 01</div><h4>选历史对标</h4><span class="bar gbar" style="width:80%"></span><span class="bar" style="width:55%;margin-top:14px"></span></div>
+    <div class="card stepc" style="left:540px"><div class="n">STEP 02</div><h4>逐日折算到参与门店</h4><span class="bar gbar" style="width:65%"></span><span class="bar" style="width:85%;margin-top:14px"></span></div>
+    <div class="card stepc" style="left:980px"><div class="n">STEP 03</div><h4>稳态需求 + 上新红利</h4><span class="bar gbar" style="width:75%"></span><span class="bar" style="width:50%;margin-top:14px"></span></div>
+    <div class="card stepc" style="left:1420px"><div class="n">STEP 04</div><h4>得出 7–90 天目标</h4><span class="bar gbar" style="width:60%"></span><span class="bar" style="width:78%;margin-top:14px"></span></div>
+
+    <div class="abs" data-in="58.8" style="left:100px;top:700px">
+      <div class="sub" style="font-size:26px;margin-bottom:16px">目标期限</div>
+      <div class="seg" style="--w:150px"><i class="th" id="th2"></i><span>7 天</span><span>30 天</span><span>60 天</span><span>90 天</span></div>
+    </div>
+    <div class="abs" style="left:980px;top:700px">
+      <div class="sub" data-in="60.9" data-fx="fade" style="font-size:26px;margin-bottom:16px">目标档 <span style="font-size:22px;margin-left:10px">是目标档位，不是概率</span></div>
+      <div style="display:flex;gap:22px">
+        <span class="pill tgt" style="font-size:38px;padding:10px 34px;font-family:Inter;font-weight:800">110%</span>
+        <span class="pill tgt" style="font-size:38px;padding:10px 34px;font-family:Inter;font-weight:800">120%</span>
+        <span class="pill tgt" style="font-size:38px;padding:10px 34px;font-family:Inter;font-weight:800">130%</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- 阶段三：90 天四批备货 -->
+  <div data-in="62.4" data-fx="fade">
+    <div class="abs" style="left:100px;top:244px;display:flex;align-items:center;gap:24px"><span class="serif" style="font-size:44px">90 天四批备货</span><span class="pill" data-in="63" data-fx="fade" style="font-size:24px">最晚下单日</span><span class="pill" data-in="63.2" data-fx="fade" style="font-size:24px">断货风险</span></div>
+    <div class="abs" style="left:200px;top:776px;width:1520px;height:4px;background:var(--line);border-radius:2px"></div>
+    <div id="batches"></div>
+    <div class="abs cap" data-in="65.2" style="left:100px;top:880px">参数由研发和供应链确认</div>
+  </div>
+</div></section>
+
+<!-- ============ S5 讲 68–82 ============ -->
+<section class="scene" data-in="68" data-out="81.6"><div class="cam">
+  <div class="hd"><span class="serif big">讲</span><div><div class="t1">宣讲台</div><div class="t2">方案资料 → 林里母版 → 可编辑 PPTX</div></div></div>
+
+  <div class="card" data-in="68.5" style="left:100px;top:240px;width:620px;height:590px;padding:34px 36px">
+    <b style="font-size:28px">飞书方案（只读读取）</b>
+    <span class="bar" style="width:70%;margin-top:26px"></span><span class="bar" style="width:88%;margin-top:14px"></span>
+    <div id="facts"></div>
+    <span class="bar" style="width:60%;margin-top:30px"></span>
+  </div>
+  <div class="abs" data-in="70" data-fx="fade" style="left:740px;top:480px;width:180px;text-align:center"><div class="pill" style="font-size:24px">林里母版</div><div class="g" style="font-size:44px;line-height:1.3">→</div></div>
+
+  <div class="slide" data-in="70.2" style="left:940px;top:240px;width:420px;height:250px"><h4>封面</h4><span class="bar abs" style="left:28px;top:96px;width:240px"></span><span class="sub abs" style="left:28px;top:192px;font-size:20px">出处</span></div>
+  <div class="slide" data-in="70.4" style="left:1400px;top:240px;width:420px;height:250px"><h4>活动概述</h4><span class="bar abs" style="left:28px;top:96px;width:300px"></span><span class="bar abs" style="left:28px;top:126px;width:210px"></span><span class="sub abs" style="left:28px;top:192px;font-size:20px">出处</span></div>
+  <div class="slide" data-in="70.6" style="left:940px;top:530px;width:420px;height:250px"><h4>传播节奏</h4><span class="bar abs" style="left:28px;top:96px;width:280px"></span><span class="bar abs" style="left:28px;top:126px;width:330px"></span><span class="sub abs" style="left:28px;top:192px;font-size:20px">出处</span></div>
+  <div class="slide" data-in="70.8" style="left:1400px;top:530px;width:420px;height:250px"><h4>门店执行 · FAQ</h4><span class="bar abs" style="left:28px;top:96px;width:320px"></span><span class="bar abs" style="left:28px;top:126px;width:230px"></span><span class="sub abs" style="left:28px;top:192px;font-size:20px">出处</span></div>
+
+  <div class="chip fly">日期</div><div class="chip fly">价格</div><div class="chip fly">数量</div><div class="chip fly">规格</div>
+
+  <div class="abs" data-in="75.6" data-fx="drop" style="left:940px;top:816px;width:880px;height:92px;border-radius:20px;background:var(--y1);border:2.5px solid var(--y);display:flex;align-items:center;justify-content:center;gap:16px;font-size:40px;font-weight:800"><span class="num">PPTX</span><span style="color:#B58A12">·</span><span>可编辑</span></div>
+
+  <div class="abs cap" data-in="76.6" style="left:100px;top:856px;font-size:26px">保留出处：日期 · 价格 · 数量 · 规格</div>
+  <div class="abs cap" data-in="77.6" style="left:100px;top:902px;font-size:26px">资料冲突就并列，缺项写“待确认”</div>
+</div></section>
+
+<!-- ============ S6 写 82–94 ============ -->
+<section class="scene" data-in="82" data-out="93.6"><div class="cam">
+  <div class="hd"><span class="serif big">写</span><div><div class="t1">文案台</div><div class="t2">每格 5 个方向，由人选稿定稿</div></div></div>
+  <div class="abs" data-in="82.5" style="left:100px;top:256px;display:flex;align-items:center;gap:18px"><span class="pill ghost">字段</span><b style="font-size:34px">KV 活动主题</b></div>
+  <div id="cands"></div>
+
+  <div class="card" data-in="87.2" data-fx="left" style="left:1380px;top:256px;width:440px;height:444px;padding:32px 36px">
+    <b style="font-size:29px">品牌规则预审</b>
+    <div class="chk"><s>✓</s>长度</div><div class="chk"><s>✓</s>品类命名</div><div class="chk"><s>✓</s>IP 角色名</div><div class="chk"><s>✓</s>待选字段</div>
+    <div class="chk" style="margin-top:26px;padding-top:22px;border-top:1.5px solid var(--line)"><s>✓</s>模型复核</div>
+  </div>
+  <div class="abs cap" data-in="89.4" style="left:100px;top:780px;font-size:34px;font-weight:700">先过品牌规则，再由模型复核</div>
+  <div class="abs" data-in="89.8" style="left:100px;top:850px;display:flex;align-items:center;gap:16px;font-size:26px"><span class="pill">品牌规则预审</span><span class="sub">→</span><span class="pill">模型复核</span><span class="sub">→</span><span class="pill solid">由人选稿定稿</span></div>
+</div></section>
+
+<!-- ============ S7 跟 94–108 ============ -->
+<section class="scene" data-in="94" data-out="107.6"><div class="cam">
+  <div class="hd"><span class="serif big">跟</span><div><div class="t1">四个飞书 Agent</div><div class="t2">在团队原本的群和私聊里交付</div></div></div>
+  <div class="card ag" data-in="94.5" style="left:100px;top:240px"><h4>消费日报</h4><p><span class="num">10:00</span> 群推送</p><span class="online">在线</span><span class="hbs" data-d="94"></span></div>
+  <div class="card ag" data-in="94.7" style="left:980px;top:240px"><h4>项目管理</h4><p><span class="num">18:30</span> 群日报</p><span class="online">在线</span><span class="hbs" data-d="94.5"></span></div>
+  <div class="card ag" data-in="94.9" style="left:100px;top:460px"><h4>会议总结</h4><p>私聊返回纪要</p><span class="online">在线</span><span class="hbs" data-d="95"></span></div>
+  <div class="card ag" data-in="95.1" style="left:980px;top:460px"><h4>合同摘要</h4><p>初读摘要 · 每条附原文依据</p><span class="online">在线</span><span class="hbs" data-d="95.5"></span></div>
+
+  <div data-in="98.6" data-fx="fade">
+    <div class="abs" style="left:250px;top:760px;width:1420px;height:3px;background:var(--line)"></div>
+    <div class="abs" id="fline" style="left:250px;top:760px;width:1420px;height:3px;background:var(--g);transform-origin:0 50%;transform:scaleX(0)"></div>
+    <div class="node" style="left:100px">群消息</div><div class="node" style="left:573px">待确认</div><div class="node" style="left:1047px">负责人确认</div><div class="node" style="left:1520px">写入项目表</div>
+    <div id="fdot" class="abs" style="left:238px;top:749px;width:24px;height:24px;border-radius:50%;background:var(--g);box-shadow:0 0 0 8px rgba(68,154,67,.18);z-index:4;opacity:0"></div>
+  </div>
+  <div class="abs cap" data-in="102.4" style="left:100px;top:868px;font-size:30px">部署在公司服务器 · 监控站看在线、交付和费用</div>
+</div></section>
+
+<!-- ============ S8 分工 108–114 ============ -->
+<section class="scene" data-in="108" data-out="113.6"><div class="cam">
+  <div class="center serif" data-in="108.3" style="top:190px;font-size:68px">分工清楚，错漏才找得到</div>
+  <div class="card col" data-in="108.8" style="left:140px;--c:#449A43"><h3 class="num g">AI</h3><p>读材料</p><p>归纳</p><p>起草</p></div>
+  <div class="card col" data-in="109.2" style="left:700px;--c:#1E2A22"><h3 class="serif" style="font-size:60px">程序</h3><p>数字 · 日期</p><p>备货</p><p>版式</p></div>
+  <div class="card col" data-in="109.6" style="left:1260px;--c:#F2C94C"><h3 class="serif" style="font-size:60px">人</h3><p>关键事实</p><p>业务假设</p><p>最终交付</p></div>
+</div></section>
+
+<!-- ============ S9 收尾 114–120 ============ -->
+<section class="scene" data-in="114" data-out="119.3"><div class="cam">
+  <div class="center serif" data-in="114.3" data-d=".9" style="top:340px;font-size:96px;letter-spacing:.02em">有出处 · 能复核 · 可重复使用</div>
+  <div class="abs" id="endline" style="left:900px;top:520px;width:120px;height:4px;background:var(--g);border-radius:2px"></div>
+  <div class="center" data-in="115.4" style="top:566px;font-size:29px;font-weight:500">AUSPEX · 林里品牌营销工作坊 · 四个飞书 Agent · 监控站 · 素材工具</div>
+  <div class="center sub" data-in="116.2" style="top:640px;font-size:26px;letter-spacing:.04em">让ai先干队 · 品牌营销部 · 第二期效率先锋大赛</div>
+</div></section>
+
+<script src="engine.js"></script>
+<script>
+// ---------- 生成重复元素 ----------
+const calN = [2,1,0,1,2,1,3, 0,1,1,2,0,1,2, 1,0,3,1,1,0,2, 1,1,2,0,1,2,1, 1,2]; // 30 天，共 36 个点
+$('#cal').innerHTML = [...Array(35)].map((_, i) => {
+  const k = i - 3; if (k < 0 || k >= 30) return '<div class="off"></div>';
+  return '<div>' + '<u></u>'.repeat(calN[k]) + '</div>';
+}).join('');
+$('#bench').innerHTML = [...Array(44)].map((_, i) => `<div style="display:flex;align-items:center;gap:18px;height:56px;border-bottom:1.5px solid #EEF3EC;font-size:22px;color:var(--sub)"><span class="num" style="font-weight:600;width:96px">对标 ${String(i + 1).padStart(2, '0')}</span><span class="bar" style="width:${90 + (i * 53) % 130}px"></span></div>`).join('');
+$('#facts').innerHTML = ['日期', '价格', '数量', '规格'].map((s, i) => `<div class="fact" style="display:flex;align-items:center;gap:18px;margin:${i ? 14 : 28}px -14px 0;padding:12px 14px;border-radius:14px"><span class="pill" style="width:92px;text-align:center">${s}</span><span class="bar" style="width:${[230, 170, 200, 260][i]}px"></span></div>` + (i == 1 ? '<span class="bar" style="width:82%;margin-top:22px"></span>' : '')).join('');
+$('#cands').innerHTML = ['直给', '谐音', '情绪', '产品', 'IP 梗'].map((s, i) => `<div class="card cc" style="left:${100 + i * 248}px"><span class="pill" style="font-size:25px">${s}</span><div class="sub num" style="font-size:20px;margin-top:14px;font-weight:600">方向 0${i + 1}</div><span class="bar" style="width:100%;margin-top:26px"></span><span class="bar" style="width:${[70, 85, 60, 90, 75][i]}%"></span><span class="bar" style="width:${[90, 55, 80, 65, 50][i]}%"></span><span class="bar" style="width:${[45, 75, 40, 70, 60][i]}%"></span><div class="pill solid sel" style="position:absolute;right:18px;bottom:20px;font-size:22px;opacity:0">✓ 已选</div></div>`).join('');
+$$('.hbs').forEach(e => e.outerHTML = hb(320, +e.dataset.d));
+// 备货时间轴
+const X = d => 200 + d * 1520 / 90, days = [0, 25, 45, 65];
+$('#batches').innerHTML = days.map((d, i) => {
+  const x = X(d), w = X([25, 45, 65, 90][i]) - x - 8;
+  return `<div class="bt"><div class="bl" style="left:${x}px">第 ${i + 1} 批</div>
+  <div class="box" style="left:${x - 64}px;top:700px"></div><div class="box" style="left:${x + 4}px;top:700px"></div><div class="box" style="left:${x - 30}px;top:634px"></div></div>
+  <div class="cov abs" style="left:${x + 4}px;top:770px;width:${w}px;height:16px;border-radius:8px;background:${['#449A43', '#7BBF7A', '#449A43', '#7BBF7A'][i]};transform-origin:0 50%"></div>
+  <div class="tick" style="left:${x}px">第 ${d} 天</div>`;
+}).join('') + `<div class="tick" style="left:${X(90)}px">第 90 天</div>`;
+// 图表
+(() => {
+  let b = '';
+  for (let i = 0; i < 45; i++) { const h = (95 + 250 * Math.exp(-i / 9)) * (1 + .1 * Math.sin(i * .9)); b += `<rect x="${i * 26.2 + 3}" y="${460 - h}" width="16" height="${h}" rx="5" fill="#7BBF7A" style="transform-origin:0 460px;transform-box:view-box"/>`; }
+  $('#bars').innerHTML = b;
+  const base = x => 350 - 6 * Math.sin(x / 150);
+  let p1 = 'M0 460', p2 = '';
+  for (let x = 0; x <= 1180; x += 10) p1 += ` L${x} ${base(x).toFixed(1)}`;
+  p1 += ' L1180 460 Z';
+  for (let x = 0; x <= 1180; x += 10) p2 += `${x ? ' L' : 'M'}${x} ${(base(x) - 300 * Math.exp(-x / 210)).toFixed(1)}`;
+  for (let x = 1180; x >= 0; x -= 10) p2 += ` L${x} ${base(x).toFixed(1)}`;
+  $('#a1').setAttribute('d', p1); $('#a2').setAttribute('d', p2 + ' Z');
+})();
+
+// 先量位置，再挂动画（挂上入场动画后元素会带位移）
+const tagR = $$('.tag').map(e => e.getBoundingClientRect());
+const cites = $$('.sug .cite'), c1 = cites[0].getBoundingClientRect();
+const facts = $$('.fact'), factR = facts.map(e => e.getBoundingClientRect());
+scanIn();
+
+// ---------- S1 ----------
+$$('.tag').forEach((e, i) => {
+  const r = tagR[i], cx = 960 - (r.left + r.width / 2), cy = 760 - (r.top + r.height / 2);
+  const dx = [26, -30, -22, 28, 20, -26, 10][i], dy = [18, 22, -16, -12, -24, -20, 26][i];
+  A(e, [
+    { opacity: 0, transform: 'translate(0,24px)', offset: 0, easing: EASE },
+    { opacity: 1, transform: 'translate(0,0)', offset: .1, easing: 'ease-in-out' },
+    { opacity: 1, transform: `translate(${dx}px,${dy}px)`, offset: .74, easing: 'cubic-bezier(.6,0,.25,1)' },
+    { opacity: 0, transform: `translate(${cx}px,${cy}px) scale(.2)`, offset: 1 }
+  ], .2 + i * .1, 6.6, { ease: 'linear' });
+});
+A('#dot', [{ opacity: 0, transform: 'scale(0)' }, { opacity: 1, transform: 'scale(1.5)', offset: .6 }, { opacity: 1, transform: 'scale(1)' }], 6.5, .6);
+
+// ---------- S2 ----------
+IN('#bigrow span', 8.2, 'up', .7, { stagger: .28 });
+IN('#bigline', 9.5, 'wipe', 1.0);
+OUT('#bigline', 14.6, .4);
+TO('#bigrow', { transform: 'translate(688px,-210px) scale(.24)' }, 14.7, 1.0, { ease: 'cubic-bezier(.6,0,.2,1)' });
+OUT('#bigrow', 15.4, .35);
+stepsBar([[16, 44], [44, 68], [68, 82], [82, 94], [94, 108]], 15.4, 113.6);
+
+// ---------- S3 ----------
+IN('#cal u', 20.1, 'pop', .35, { stagger: .08 });
+TO('#calcard', { opacity: .35 }, 30.6, .4);
+A('#cur', [{ opacity: 0, transform: 'translate(1500px,820px)' }, { opacity: 1, offset: .25 }, { opacity: 1, transform: `translate(${c1.left + c1.width / 2}px,${c1.top + c1.height / 2}px)` }], 29.7, .8);
+A('#cur', [{ transform: `translate(${c1.left + c1.width / 2}px,${c1.top + c1.height / 2}px) scale(1)` }, { transform: `translate(${c1.left + c1.width / 2}px,${c1.top + c1.height / 2}px) scale(.7)`, offset: .5 }, { transform: `translate(${c1.left + c1.width / 2}px,${c1.top + c1.height / 2}px) scale(1)` }], 30.5, .3, { fill: 'forwards' });
+TO(cites[0], { borderColor: '#449A43', color: '#449A43', background: '#E5F2E8' }, 30.65, .25);
+OUT('#cur', 31.4, .4);
+cites.forEach((c, i) => TO(c, { background: '#449A43', color: '#fff', borderColor: '#449A43' }, 33.8 + i * .5, .25));
+E.hooks.push(t => { $('#c66').textContent = Math.max(0, Math.min(6, Math.floor((t - 33.8) / .5) + 1)) + '/6'; });
+TO('#c66', { background: '#FCF6D2', boxShadow: 'inset 0 -10px 0 #F2C94C' }, 36.4, .5);
+
+// ---------- S4 ----------
+A('#bench', [{ transform: 'translateY(0)' }, { transform: 'translateY(-2070px)' }], 44.9, 2.8, { ease: 'cubic-bezier(.3,0,.2,1)' });
+TO('#sg1', { color: '#fff' }, 44.4, .01);
+IN('#bars rect', 48.3, 'fade', .01);
+A('#bars rect', [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], 48.3, .5, { stagger: .03 });
+OUT('#bars', 50.4, .4);
+TO('#th1', { transform: 'translateX(180px)' }, 50.5, .4);
+TO('#sg1', { color: '#6B7A70' }, 50.5, .3); TO('#sg2', { color: '#fff' }, 50.5, .3);
+A('#areas', [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0% 0 0)' }], 51.0, 2.8, { ease: 'cubic-bezier(.4,0,.3,1)' });
+IN('#lg2', 52.0, 'fade', .5); IN('#lg1', 53.2, 'fade', .5);
+IN('.stepc', 55.4, 'flip', .7, { stagger: .55 });
+const segs = $$('#th2 ~ span');
+TO(segs[0], { color: '#fff' }, 55, .01);
+[1, 2, 3].forEach(i => { const t = 59.4 + (i - 1) * .55; TO('#th2', { transform: `translateX(${150 * i}px)` }, t, .35); TO(segs[i - 1], { color: '#6B7A70' }, t, .3); TO(segs[i], { color: '#fff' }, t, .3); });
+IN('.tgt', 61.0, 'pop', .4, { stagger: .22 });
+$$('.bt').forEach((e, i) => IN(e, 63.2 + i * .6, 'drop', .6, { ease: 'cubic-bezier(.3,1.3,.5,1)' }));
+IN('.tick', 62.8, 'fade', .5, { stagger: .1 });
+$$('.cov').forEach((e, i) => IN(e, 63.6 + i * .6, 'wipe', .7));
+
+// ---------- S5 ----------
+facts.forEach((f, i) => TO(f, { background: '#E5F2E8' }, 69.4 + i * .25, .3));
+const slots = [[1026, 186 + 240], [1486, 186 + 240], [1026, 186 + 530], [1486, 186 + 530]];
+$$('.fly').forEach((c, i) => {
+  const r = factR[i]; c.style.left = (r.left + 14) + 'px'; c.style.top = (r.top + 12) + 'px';
+  A(c, [{ opacity: 0, transform: 'translate(0,0)' }, { opacity: 1, transform: 'translate(0,-14px)', offset: .15 }, { opacity: 1, transform: `translate(${slots[i][0] - r.left - 14}px,${slots[i][1] - r.top - 12}px)` }], 71.6 + i * .7, 1.1, { ease: 'cubic-bezier(.5,0,.2,1)' });
+});
+
+// ---------- S6 ----------
+IN('.cc', 83.0, 'left', .6, { stagger: .2 });
+$$('.cc').forEach((c, i) => i == 2
+  ? (TO(c, { borderColor: '#449A43', transform: 'translateY(-14px)', boxShadow: '0 30px 70px rgba(68,154,67,.22)' }, 86.2, .4), IN($('.sel', c), 86.4, 'pop', .35))
+  : TO(c, { opacity: .38 }, 86.2, .4));
+$$('.chk s').forEach((s, i) => TO(s, { background: '#449A43', borderColor: '#449A43' }, (i < 4 ? 87.9 + i * .5 : 90.4), .25));
+
+// ---------- S7 ----------
+hbStart();
+const nodes = $$('.node'), nt = [99.2, 100.9, 102.6, 104.3];
+IN('#fdot', 99.0, 'fade', .3);
+A('#fdot', [{ transform: 'translateX(0)' }, { transform: 'translateX(473px)', offset: 1 / 3 }, { transform: 'translateX(947px)', offset: 2 / 3 }, { transform: 'translateX(1420px)' }], 99.2, 5.1, { ease: 'linear', fill: 'forwards' });
+A('#fline', [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }], 99.2, 5.1, { ease: 'linear' });
+nodes.forEach((n, i) => TO(n, i == 3 ? { background: '#449A43', color: '#fff', borderColor: '#449A43' } : { background: '#E5F2E8', color: '#449A43', borderColor: '#449A43' }, nt[i], .3));
+OUT('#fdot', 104.3, .3);
+
+// ---------- S9 ----------
+IN('#endline', 115.0, 'wipe', .6);
+
+scanOut();
+</script>
+<script src="timeline.js"></script>
+<script src="poses.js"></script>
+<script src="motion.js"></script>
+</body></html>

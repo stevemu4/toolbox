@@ -1,0 +1,41 @@
+:root {
+  --bg: #edf3eb;
+  --ink: #15231c;
+  --sub: #52675a;
+  --g: #278747;
+  --g1: #dff0dd;
+  --sh: 0 14px 56px rgba(15, 55, 36, .13), 0 3px 8px rgba(17, 48, 31, .04);
+}
+html, body { font-family: Inter, "Noto Sans CJK SC", "PingFang SC", "Microsoft YaHei", sans-serif; }
+.serif, .steps span { font-family: "Noto Serif CJK SC", "Songti SC", "Source Han Serif SC", serif; }
+.num, .cite { font-family: Inter, Arial, sans-serif; }
+body { background: #eaf2e8; isolation: isolate; }
+body[data-dark="true"] { --ink: #ecf8ef; --sub: #b3d1be; --g: #9aeea1; background: #071b17; }
+.motion-field, .motion-swipe { position: absolute; inset: 0; pointer-events: none; width: 1920px; height: 1080px; }
+.motion-field { z-index: -1; }
+.motion-swipe { z-index: 90; }
+.scene { will-change: opacity; }
+.scene[hidden] { display: none; }
+.hd .big { font-size: 112px; text-shadow: 0 4px 30px rgba(36, 144, 65, .18); }
+.hd .t1 { color: var(--ink); }
+.card, .slide { border-color: #ceded0; }
+.bar.gbar { background: #91c996; }
+.pill.solid, .chip { background: #247d40; }
+.sug .ix, .stepc .n, .chk s { font-family: Inter, Arial, sans-serif; }
+.tag { background: #102c25; border-color: #2d674e; color: #e8f8eb; box-shadow: 0 15px 70px #020c0abb; }
+.tag::before { background: #71e988; border: 0; box-shadow: 0 0 16px #6bee8388; }
+#bigrow { gap: 102px; }
+#bigrow span { color: #ecf8ef; text-shadow: 0 6px 36px #85ff9e38; }
+#bigrow span:nth-child(2n) { color: #a3f3a7; }
+#bigline, #endline { background: linear-gradient(90deg, #43c86e, #c9fb79, #56e196); box-shadow: 0 0 28px #94f3a288; }
+#dot { box-shadow: 0 0 52px 14px #a7f2b16b; }
+.steps { border: 1px solid #cfdfcf; border-radius: 38px; padding: 9px 12px; top: 70px; right: 80px; background: #f6fbf4; box-shadow: 0 6px 24px #3b684516; }
+.motion-player {
+  position: fixed; bottom: 14px; z-index: 120; display: flex; align-items: center;
+  gap: 12px; padding: 10px 16px; background: #0b221c; color: white; border: 1px solid #48775c;
+  border-radius: 12px; font: 15px Arial, "PingFang SC", sans-serif; transform-origin: bottom center;
+  box-shadow: 0 8px 26px #02120a70;
+}
+.motion-player button { padding: 6px 12px; border: 0; border-radius: 6px; background: #a0edab; color: #10261b; cursor: pointer; }
+.motion-player input { width: min(45vw, 500px); accent-color: #a0edab; cursor: pointer; }
+.motion-player output { min-width: 94px; text-align: center; font-variant-numeric: tabular-nums; }

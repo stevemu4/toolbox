@@ -1,0 +1,49 @@
+:root{--bg:#F5F7F2;--g1:#E5F2E8;--g:#449A43;--ink:#1E2A22;--sub:#6B7A70;--line:#DDE6DD;--y:#F2C94C;--y1:#FCF6D2;--sh:0 20px 60px rgba(31,59,38,.08)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1920px;height:1080px;overflow:hidden;color:var(--ink);font-family:Inter,"Noto Sans CJK SC",sans-serif;font-size:24px;line-height:1.4;-webkit-font-smoothing:antialiased}
+body{background:radial-gradient(1300px 900px at 88% -12%,#EAF3E6 0%,rgba(234,243,230,0) 62%),radial-gradient(1000px 800px at -5% 110%,#EEF4E9 0%,rgba(238,244,233,0) 60%),var(--bg)}
+.serif{font-family:"Noto Serif CJK SC",serif;font-weight:900}
+b,strong{font-weight:700}
+i{font-style:normal}
+.g{color:var(--g)}
+.sub{color:var(--sub)}
+.scene{position:absolute;inset:0;opacity:0}
+.cam{position:absolute;inset:0;transform-origin:50% 50%}
+.abs{position:absolute}
+.card{position:absolute;background:#fff;border-radius:24px;box-shadow:var(--sh);border:1px solid rgba(221,230,221,.8)}
+.center{position:absolute;left:0;right:0;text-align:center}
+.bar{display:block;height:14px;border-radius:7px;background:var(--line)}
+.bar.gbar{background:#CFE6D0}
+.pill{display:inline-block;padding:6px 18px;border-radius:999px;background:var(--g1);color:var(--g);font-weight:600;font-size:22px;line-height:1.4;white-space:nowrap}
+.pill.solid{background:var(--g);color:#fff}
+.pill.ghost{background:#fff;border:1.5px dashed #B9C7BC;color:var(--sub)}
+
+/* 右上角进度条 */
+.steps{position:absolute;right:80px;top:80px;display:flex;align-items:center;z-index:55;opacity:0}
+.steps span{width:50px;height:50px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:"Noto Serif CJK SC",serif;font-weight:900;font-size:26px;line-height:1;color:var(--sub);background:#fff;border:1.5px solid var(--line)}
+.steps em{width:34px;height:2px;background:var(--line)}
+
+/* 段落标题 */
+.hd{position:absolute;left:100px;top:92px;display:flex;align-items:center;gap:30px}
+.hd .big{font-size:104px;line-height:1;color:var(--g)}
+.hd .t1{font-size:36px;font-weight:700;letter-spacing:.01em}
+.hd .t2{font-size:26px;color:var(--sub);margin-top:6px}
+
+.cap{font-size:28px;font-weight:500}
+.num{font-family:Inter,sans-serif;font-weight:800;letter-spacing:-.02em}
+
+/* 引用编号 */
+.cite{display:inline-flex;align-items:center;justify-content:center;min-width:52px;height:38px;padding:0 8px;border-radius:10px;border:1.5px solid var(--line);background:#fff;color:var(--sub);font:600 22px Inter,sans-serif;margin-left:8px}
+
+/* 心跳线 */
+.hb path{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.hb .base{stroke:var(--line)}
+.hb .run{stroke:var(--g);stroke-dasharray:90 420}
+.online{display:inline-flex;align-items:center;gap:10px;font-size:22px;color:var(--g);font-weight:600}
+.online::before{content:"";width:12px;height:12px;border-radius:50%;background:var(--g);box-shadow:0 0 0 6px rgba(68,154,67,.15)}
+
+/* 幻灯片缩略 */
+.slide{position:absolute;background:#fff;border-radius:14px;box-shadow:var(--sh);border:1px solid var(--line);overflow:hidden}
+.slide::before{content:"";position:absolute;left:0;right:0;top:0;height:8px;background:var(--g)}
+.slide h4{position:absolute;left:28px;top:34px;font-size:26px;font-weight:700}
+.chip{position:absolute;padding:4px 16px;border-radius:999px;background:var(--g);color:#fff;font-size:22px;font-weight:600;line-height:1.5;white-space:nowrap;opacity:0;z-index:5}
