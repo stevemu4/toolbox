@@ -8,6 +8,9 @@ const typeMap = {
 };
 export const handleRoute = async (c, noCache) => {
     const type = c.req.query("type") || "hot";
+    if (!Object.hasOwn(typeMap, type)) {
+        throw Object.assign(new Error("Invalid type parameter"), { status: 400 });
+    }
     const listData = await getList({ type }, noCache);
     const routeData = {
         name: "36kr",

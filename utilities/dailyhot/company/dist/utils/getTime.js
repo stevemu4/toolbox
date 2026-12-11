@@ -1,4 +1,6 @@
 import dayjs from "dayjs";
+import customParseFormat from "dayjs/plugin/customParseFormat.js";
+dayjs.extend(customParseFormat);
 /**
  * 将时间字符串或数字转换为时间戳
  * @param timeInput 时间字符串或数字

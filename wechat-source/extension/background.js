@@ -23,7 +23,10 @@ async function handle(message,sender){
   if(m.type==='ping')return {ok:true,version:chrome.runtime.getManifest().version,extensionId:chrome.runtime.id};
   if(m.type==='status' && !(await hasRunner())){
     const {archiveState}=await chrome.storage.local.get('archiveState');
-    return {ok:true,state:archiveState||{batches:[]},activeId:null};
+    const state=archiveState||{batches:[]};
+    const needsRecovery=state.batches.some(b=>['running','stopping'].includes(b.status) ||
+      ['building','collecting','downloading','cleanup-pending'].includes(b.package?.status));
+    if(!needsRecovery)return {ok:true,state,activeId:null};
   }
   await ensureRunner();
   return await chrome.runtime.sendMessage({...m,target:'runner'});

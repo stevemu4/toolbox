@@ -6,11 +6,11 @@ import { adminHash as defaultAdminHash } from '../server/analytics-config.mjs';
 const time = Date.parse('2026-10-15T10:00:00Z'), secret = 'test-secret';
 function setup() {
   const data = new Map();
-  const store = { async list({ prefix, limit = Infinity }) { return { blobs: [...data.keys()].filter(k => k.startsWith(prefix)).sort().slice(0, limit).map(key => ({ key })) }; }, async set(k,v,{onlyIfNew}) { if(onlyIfNew && data.has(k)) throw Object.assign(new Error(),{code:'PRECONDITION_FAILED'}); data.set(k,v); } };
+  const store = { async get(k) { return JSON.parse(data.get(k) ?? "null"); }, async list({ prefix, limit = Infinity }) { return { blobs: [...data.keys()].filter(k => k.startsWith(prefix)).sort().slice(0, limit).map(key => ({ key })) }; }, async set(k,v,{onlyIfNew}) { if(onlyIfNew && data.has(k)) throw Object.assign(new Error(),{code:'PRECONDITION_FAILED'}); data.set(k,v); } };
   const api = makeAnalytics(store,{adminHash:createHash('sha256').update(secret).digest('hex'), now:()=>time});
   const collect = (visitor,events,headers={}) => api(new Request('https://tools.auspex-ai.cn/api/analytics/collect',{method:'POST',headers:{Origin:'https://tools.auspex-ai.cn','Content-Type':'application/json',...headers},body:JSON.stringify({visitor,events})}));
   const report = (days=7, token=secret) => api(new Request(`https://tools.auspex-ai.cn/api/analytics/report?days=${days}`,{headers:{Authorization:'Bearer '+token}}));
-  return {data,api,collect,report};
+  return {data,api,collect,report,store};
 }
 const e=(type='pageview',path='/',at=time)=>({type,path,at,id:randomUUID()});
 test('page views count separately; visitors deduplicate across pages/days; concurrent retries are idempotent',async()=>{
@@ -78,11 +78,15 @@ test('scrypt admin hash, fail-closed default config, and brute-force throttle wo
     async list({ prefix, limit = Infinity }) {
       return { blobs: [...data.keys()].filter(k => k.startsWith(prefix)).sort().slice(0, limit).map(key => ({ key })) };
     },
-    async set(k, v) { data.set(k, v); },
+    async get(k) { return JSON.parse(data.get(k) ?? 'null'); },
+    async set(k, v) {
+      if(data.has(k))throw Object.assign(Error(),{code:'PRECONDITION_FAILED'});
+      data.set(k, v);
+    },
   };
   let clock = time;
   const scryptHash = hashAdminSecret('strong-passphrase-123');
-  const api = makeAnalytics(store, { adminHash: scryptHash, now: () => clock });
+  const api = request => makeAnalytics(store, { adminHash: scryptHash, now: () => clock })(request);
   const ok = await api(new Request('https://tools.auspex-ai.cn/api/analytics/report?days=1', {
     headers: { Authorization: 'Bearer strong-passphrase-123' },
   }));
@@ -123,4 +127,16 @@ test('report traverses paginated store.list cursors without silent truncation', 
   assert.equal(report.totals.pageviews, 5);
   assert.equal(report.totals.visitors, 5);
   assert.equal(report.partial, false);
+});
+
+test('concurrent batches respect legacy daily quota and a full day accepts retries', async () => {
+  const t = setup(), visitor = randomUUID();
+  const visitorHash = createHash('sha256').update('toolbox-analytics-v1:' + visitor).digest('hex').slice(0,32);
+  const prefix = `events/${dayKey(time)}/${visitorHash}/pageview/home/`;
+  for (let i=0; i<198; i++) t.data.set(prefix + randomUUID(), '1');
+  const batches = [[e(), e()], [e(), e()]];
+  const results = await Promise.all(batches.map(batch => t.collect(visitor, batch)));
+  assert.deepEqual(results.map(r=>r.status).sort(), [200,429]);
+  assert.equal((await t.collect(visitor,batches[results.findIndex(r=>r.ok)])).status,200);
+  assert.equal((await (await t.report(1)).json()).totals.pageviews,200);
 });

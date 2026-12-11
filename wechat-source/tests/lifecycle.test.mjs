@@ -123,6 +123,30 @@ test('real broker + runner lifecycle with simulated Chrome APIs',async t=>{
   listeners=[];await import('../extension/runner.js?restart=1');
   const r=await req('status');assert.equal(r.state.batches[0].status,'interrupted');assert.equal(r.state.batches[0].jobs[0].status,'stopped');assert.equal(r.activeId,null);assert.equal(r.state.batches[0].jobs[0].interaction.token,undefined);
  });
+ await t.test('stable status avoids opening a runner and transient status schedules recovery',async()=>{
+  runnerAvailable=false;
+  const previous=structuredClone(store), before=actualRuns;
+  try {
+   store={archiveState:{batches:[]}};
+   assert.equal((await req('status')).activeId,null);
+   assert.equal(actualRuns,before);
+   store.archiveState.batches=[{id:'stale',status:'complete',package:{status:'downloading'}}];
+   await req('status');
+   assert.equal(actualRuns,before+1);
+  } finally {store=previous;runnerAvailable=true;session.runnerTabId=999;}
+ });
+ await t.test('quota fallback preserves the active batch through completion',async()=>{
+  const history=Array.from({length:7},(_,i)=>({id:'archived-'+i,status:'complete',requests:[],jobs:[],reports:[]}));
+  store.archiveState={batches:history};
+  listeners=[];await import('../extension/runner.js?quota=1');
+  await req('status');
+  failNextStateWrite=true;
+  const started=await req('start',{requestId:'quota-fallback-1234567',text:'https://mp.weixin.qq.com/s/quota'});
+  assert(started.ok,started.error);
+  const result=await settled(),batch=result.state.batches.find(b=>b.id===started.batchId);
+  assert.equal(batch.status,'complete');assert.equal(batch.package.status,'ready');
+  assert.equal(store.archiveState.batches[0].jobs[0].status,'done');
+ });
  await t.test('closing runner persists interrupted state through broker cleanup',async()=>{
   store.archiveState.batches[0].status='running';store.archiveState.batches[0].jobs[0].status='running';
   for(const listener of removedListeners)listener(999);

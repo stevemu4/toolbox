@@ -35,7 +35,8 @@ const save=async()=>{
       const trimmed={...snapshot,batches:snapshot.batches.filter((b,i)=>i<5||(b.archiveMode==='zip'&&b.package?.status!=='downloaded'))};
       if(trimmed.batches.length<snapshot.batches.length){
         await chrome.storage.local.set({archiveState:trimmed});
-        state.batches=trimmed.batches;
+        const removed=new Set(snapshot.batches.filter(b=>!trimmed.batches.includes(b)).map(b=>b.id));
+        state.batches=state.batches.filter(b=>!removed.has(b.id));
         return;
       }
       throw error;

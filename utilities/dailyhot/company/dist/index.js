@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url";
 import { serve } from "@hono/node-server";
 import { config } from "./config.js";
 import logger from "./utils/logger.js";
@@ -18,7 +19,7 @@ const serveHotApi = (port = config.PORT) => {
         logger.error(error);
     }
 };
-if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "docker") {
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
     serveHotApi(config.PORT);
 }
 export default serveHotApi;

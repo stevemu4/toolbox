@@ -22,7 +22,7 @@ test('Instagram counts survive retry without changing existing speed totals or r
  events[2].url='https://private.example/secret';events[2].username='private-user';
  await Promise.all([t.post(events),t.post(events)]);await t.post([{...events[4],photos:99}]);
  const r=await(await t.report()).json();assert.equal(r.totals.pageviews,1);assert.equal(r.totals.starts,0);assert.equal(r.instagram.parseStarted,1);assert.equal(r.instagram.parseSucceeded,1);assert.equal(r.instagram.photosFound,17);assert.equal(r.instagram.downloadReady,1);assert.equal(r.instagram.photosReady,2);assert.equal(r.instagram.parseFailed,1);assert.equal(r.instagram.downloadCancelled,1);assert.equal(r.daily[0].instagram.photosReady,2);assert.equal(r.pages[0].path,'/instagram/');assert.equal(r.partial,false);
- assert(!JSON.stringify([...t.data]).includes('private'));assert.equal(t.data.size,7);
+ assert(!JSON.stringify([...t.data]).includes('private'));assert.equal([...t.data.keys()].filter(k=>k.startsWith('events/')).length,7);
 });
 test('reject invalid counts, cross-tool events and spoofed host; respect privacy on CORS requests',async()=>{
  const t=setup();for(const event of [e('instagram_download_ready',-1),e('instagram_download_ready',1.5),e('instagram_download_ready',1001),e('instagram_parse_success',101),e('instagram_parse_success'),e('instagram_parse_start',1),e('speed_start'),{...e('pageview'),path:'/network/'},{...e('instagram_parse_start'),path:'/'}])assert.equal((await t.post([event])).status,400);

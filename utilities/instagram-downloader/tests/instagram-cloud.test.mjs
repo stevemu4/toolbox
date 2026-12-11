@@ -57,7 +57,8 @@ test('cache stops before signed image expiry even within its one-hour TTL',async
  const db=database();let t=Date.now(),calls=0;const expiry=Math.floor((t+120000)/1000).toString(16);
  const fetcher=async()=>{calls++;return new Response('<script type="application/json">'+JSON.stringify({code:'AAA',media_type:1,image_versions2:{candidates:[{url:`https://scontent.cdninstagram.com/a.jpg?oe=${expiry}`,width:100,height:100}]}})+'</script>',{headers:{'Content-Type':'text/html'}});};
  await collectPersisted({db,url:url('AAA'),fetcher,now:()=>t,collectorOptions:options});t+=61000;
- const value=await collectPersisted({db,url:url('AAA'),fetcher,now:()=>t,collectorOptions:options});assert.equal(value.upstreamRead,true);assert.equal(calls,2);
+ await assert.rejects(collectPersisted({db,url:url('AAA'),fetcher,now:()=>t,collectorOptions:options}),e=>e.code==='IMAGE_EXPIRED');
+ assert.equal(calls,2);
 });
 test('production API always serves anonymous embed and ignores client route selection',async()=>{
  const db=database(),store=createStore(db);await store.set('post:anonymous:embed:AAA',{code:'AAA',photos:[],source:'anonymous:embed:test'},Date.now()+60000);
@@ -78,4 +79,13 @@ test('production GET image proxy requires D1-permitted photo URL and blocks cros
   const store = createStore(db);
   assert.equal(await store.permitsImage(allowedUrl), true);
   assert.equal(await store.permitsImage(uncachedUrl), false);
+});
+
+test('legacy post cache authorizes its photos for exactly its remaining lifetime',async()=>{
+ const store=createStore(database()),photo='https://scontent.cdninstagram.com/old.jpg',until=Date.now()+60000;
+ await store.set('post:anonymous:embed:old',{photos:[{url:photo}]},until);
+ assert.equal(await store.permitsImage(photo,until-1),true);
+ assert.equal(await store.permitsImage(photo,until),false);
+ const request=new Request('https://example.com/api/instagram?image='+encodeURIComponent(photo));
+ assert.equal((await onRequest({request})).status,503);
 });

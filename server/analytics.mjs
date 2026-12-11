@@ -111,8 +111,68 @@ async function boundedBody(request) {
   throw new Error('body');
 }
 
+async function putNew(store, key, value) {
+  try {
+    await store.set(key, JSON.stringify(value), { onlyIfNew: true });
+    return true;
+  } catch (error) {
+    if (error.code === 'PRECONDITION_FAILED') return false;
+    throw error;
+  }
+}
+
+const strongJSON = { type: 'json', consistency: 'strong' };
+
+// Each immutable revision reserves a batch against the last committed set.
+// A conditional-write conflict means another EdgeOne instance won that revision.
+async function reserveDay(store, day, visitor, events) {
+  const limit = 200;
+  const eventPrefix = `events/${day}/${visitor}/`;
+  const quotaPrefix = `quota/${day}/${visitor}/`;
+  const revisions = await listBounded(store, quotaPrefix, limit);
+  let revision = revisions.blobs.length;
+  let keys;
+  if (revision) {
+    keys = await store.get(quotaPrefix + revision, strongJSON);
+  } else {
+    const existing = await listBounded(store, eventPrefix, limit);
+    if (existing.truncated) return false;
+    keys = existing.blobs.map(item => item.key.slice(eventPrefix.length));
+  }
+  for (;;) {
+    if (!Array.isArray(keys)) throw Error('Unreadable quota revision');
+    const next = new Set([...keys, ...events.keys()]);
+    if (next.size > limit) return false;
+    if (next.size === keys.length) break;
+    const key = quotaPrefix + (++revision);
+    if (await putNew(store, key, [...next])) break;
+    keys = await store.get(key, strongJSON);
+  }
+  // Also replay previously reserved events if their original write was interrupted.
+  await Promise.all([...events].map(([suffix, value]) => putNew(store, eventPrefix + suffix, value)));
+  return true;
+}
+
+async function authorizeReport(store, secret, adminHash, timestamp) {
+  const window = Math.floor(timestamp / AUTH_WINDOW_MS);
+  const prefix = 'auth-failures/' + window + '/';
+  const [current, previous] = await Promise.all([
+    listBounded(store, prefix, AUTH_MAX_FAILURES),
+    listBounded(store, 'auth-failures/' + (window - 1) + '/', AUTH_MAX_FAILURES),
+  ]);
+  const times = await Promise.all(previous.blobs.map(item => store.get(item.key, strongJSON)));
+  const recent = times.filter(at => at > timestamp - AUTH_WINDOW_MS).length;
+  let slot = current.blobs.length;
+  if (slot + recent >= AUTH_MAX_FAILURES) return 429;
+  if (verifyAdminSecret(secret, adminHash)) return 200;
+  while (slot + recent < AUTH_MAX_FAILURES) {
+    if (await putNew(store, prefix + slot, timestamp)) return 401;
+    slot++;
+  }
+  return 429;
+}
+
 export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
-  const authFailures = [];
   return async request => {
     const url = new URL(request.url);
     const expected = publicOrigin(request), origin = request.headers.get('origin');
@@ -150,43 +210,24 @@ export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
         const eventsByDay = new Map();
         for (const e of body.events) {
           const day = dayKey(Math.min(timestamp, e.at));
-          const list = eventsByDay.get(day) || [];
-          list.push(e);
-          eventsByDay.set(day, list);
+          const events = eventsByDay.get(day) || new Map();
+          const suffix = `${e.type}/${paths[e.path]}/${e.id}`;
+          if (!events.has(suffix)) events.set(suffix, countType(e.type) ? { photos: e.photos } : 1);
+          eventsByDay.set(day, events);
         }
-        for (const [day, dayEvents] of eventsByDay) {
-          const existing = await listBounded(store, `events/${day}/${visitor}/`, 200);
-          if (existing.truncated || existing.blobs.length >= 200) return reply({ error: '今日统计已达到上限' }, 429);
-          const existingKeys = new Set(existing.blobs.map(b => b.key));
-          let newlyAdded = 0;
-          for (const e of dayEvents) {
-            const key = `events/${day}/${visitor}/${e.type}/${paths[e.path]}/${e.id}`;
-            if (!existingKeys.has(key)) {
-              existingKeys.add(key);
-              newlyAdded++;
-            }
-          }
-          if (existing.blobs.length + newlyAdded > 200) return reply({ error: '今日统计已达到上限' }, 429);
+        for (const [day, events] of eventsByDay) {
+          if (!await reserveDay(store, day, visitor, events)) return reply({ error: '今日统计已达到上限' }, 429);
         }
-        await Promise.all(body.events.map(async e => {
-          const key = `events/${dayKey(Math.min(timestamp, e.at))}/${visitor}/${e.type}/${paths[e.path]}/${e.id}`;
-          // Keep the original immutable event key: retried IDs cannot change photo counts.
-          try { await store.set(key, countType(e.type) ? JSON.stringify({ photos: e.photos }) : '1', { onlyIfNew: true }); }
-          catch (error) { if (error.code !== 'PRECONDITION_FAILED') throw error; }
-        }));
         return reply({ ok: true });
       }
       if (url.pathname === '/api/analytics/report' && request.method === 'GET') {
         if (!isConfiguredAdminHash(adminHash)) return json({ error: '统计看板尚未配置' }, 503);
         const timestamp = now();
-        while (authFailures.length && authFailures[0] <= timestamp - AUTH_WINDOW_MS) authFailures.shift();
-        if (authFailures.length >= AUTH_MAX_FAILURES) return json({ error: '尝试次数过多，请稍后再试' }, 429);
         const token = request.headers.get('authorization') || '';
         const secret = token.startsWith('Bearer ') ? token.slice(7) : '';
-        if (!verifyAdminSecret(secret, adminHash)) {
-          authFailures.push(timestamp);
-          return json({ error: '查看密码不正确' }, 401);
-        }
+        const status = await authorizeReport(store, secret, adminHash, timestamp);
+        if (status === 429) return json({ error: '尝试次数过多，请稍后再试' }, 429);
+        if (status === 401) return json({ error: '查看密码不正确' }, 401);
         const days = Number(url.searchParams.get('days') || '7');
         if (![1, 7, 30].includes(days)) return json({ error: '时间范围无效' }, 400);
         const daily = Array.from({ length: days }, (_, i) => ({ date: dayKey(timestamp - (days - 1 - i) * DAY), visitors: new Set(), pageviews: 0, starts: 0, completed: 0, failed: 0, cancelled: 0, instagram: emptyInstagram() }));

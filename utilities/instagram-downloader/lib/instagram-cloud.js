@@ -14,7 +14,7 @@ export async function onRequest({request,db}) {
   if(request.method==='GET'){
     if(isCrossSite(request))return reply({error:'请求来源无效。'},403);
     const remote=new URL(request.url).searchParams.get('image');
-    if(remote && db){
+    if(remote){
       try{
         const store=createStore(db);
         if(!await store.permitsImage(remote))return reply({error:'照片不在当前已解析帖子缓存中，请重新读取帖子。'},403);

@@ -5,6 +5,11 @@ export const handleRoute = async (c, noCache) => {
     // 获取日期
     const day = c.req.query("day") || getCurrentDateTime(true).day;
     const month = c.req.query("month") || getCurrentDateTime(true).month;
+    const monthNum = Number(month);
+    const dayNum = Number(day);
+    if (!/^\d{1,2}$/.test(month) || !/^\d{1,2}$/.test(day) || monthNum < 1 || monthNum > 12 || dayNum < 1 || dayNum > 31) {
+        throw Object.assign(new Error("Invalid month or day parameter"), { status: 400 });
+    }
     const listData = await getList({ month, day }, noCache);
     const routeData = {
         name: "history",
@@ -33,7 +38,7 @@ const getList = async (options, noCache) => {
             _: new Date().getTime(),
         },
     });
-    const list = monthStr ? result.data[monthStr][monthStr + dayStr] : [];
+    const list = (monthStr && result.data?.[monthStr]?.[monthStr + dayStr]) || [];
     return {
         ...result,
         data: list.map((v, index) => ({
