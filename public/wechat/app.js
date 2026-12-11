@@ -114,8 +114,10 @@ function archiveView(batch) {
   if (pkg.error) box.append(node('p', pkg.error, 'warn'));
 }
 
-function jobRow(job, batch, expanded) {
+function jobRow(job, number, batch, expanded) {
   const item = node('li', '');
+  item.value = number;
+  item.dataset.articleNumber = String(number).padStart(3, '0');
   item.append(node('div', job.title || job.url, 'job-title'), node('div', job.message, 'job-state ' +
     (job.status === 'failed' ? 'error' : needsAttention(job) ? 'warn' : '')));
   if (job.status === 'waiting' && job.interaction?.token) {
@@ -198,9 +200,13 @@ function render() {
   archiveView(batch);
   const list = byId('jobs');
   const expanded = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.url));
-  const visible = filter === 'attention' ? jobs.filter(needsAttention) : jobs;
-  list.replaceChildren(...visible.map(job => jobRow(job, batch, expanded)));
-  byId('filter-empty').hidden = filter !== 'attention' || visible.length > 0;
+  const rows = [];
+  for (const [index, job] of jobs.entries()) {
+    if (filter === 'attention' && !needsAttention(job)) continue;
+    rows.push(jobRow(job, index + 1, batch, expanded));
+  }
+  list.replaceChildren(...rows);
+  byId('filter-empty').hidden = filter !== 'attention' || rows.length > 0;
 }
 
 function selectBatch(id) {

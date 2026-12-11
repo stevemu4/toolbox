@@ -28,6 +28,7 @@ form.addEventListener('submit', event => {
   const next = destination(input.value);
   if (next) {
     input.value = '';
+    message.textContent = '';
     location.assign(next);
     return;
   }
@@ -37,5 +38,7 @@ form.addEventListener('submit', event => {
 });
 input.addEventListener('input', () => {
   input.removeAttribute('aria-invalid');
-  message.textContent = '';
+  const next = destination(input.value);
+  const label = next && (next.startsWith('/wechat/') ? '公众号文章' : 'Instagram 帖子');
+  message.textContent = label ? '已识别为' + label : '';
 });

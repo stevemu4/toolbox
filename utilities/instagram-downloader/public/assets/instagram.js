@@ -347,6 +347,15 @@ if (window.location?.hostname === '127.0.0.1' && document.referrer) {
   }
 }
 
+// Reserve the actual toolbar height for keyboard focus, including when its controls wrap.
+const selectionBar = $('selection-actions');
+if (selectionBar && typeof ResizeObserver === 'function') {
+  new ResizeObserver(() => {
+    const space = selectionBar.offsetHeight + 20;
+    $('posts').style.setProperty('--photo-focus-space', space + 'px');
+  }).observe(selectionBar);
+}
+
 receiveLink();
 if (retryUntil > Date.now()) pauseRequests(0);
 syncActions();

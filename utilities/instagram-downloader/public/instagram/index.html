@@ -3,28 +3,30 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2efe8">
   <title>Instagram 照片下载 · 轻工具</title>
   <meta name="description" content="批量读取公开 Instagram 帖子，挑选照片并按原帖顺序打包下载。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/instagram.css?v=2">
+  <link rel="stylesheet" href="/assets/instagram.css?v=4">
 </head>
 <body>
   <a class="skip" href="#links">跳至帖子输入</a>
   <nav class="site-nav" aria-label="网站导航">
-    <a class="brand" href="https://tools.auspex-ai.cn/"><img src="/favicon.svg" width="32" height="32" alt="">轻工具 <span>Toolbox</span></a>
-    <a href="https://tools.auspex-ai.cn/#tools">返回工具目录</a>
+    <a class="brand" href="https://tools.auspex-ai.cn/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a>
+    <a class="back" href="https://tools.auspex-ai.cn/#tools">返回工具目录</a>
   </nav>
+  <div class="ruler" aria-hidden="true"></div>
   <main>
     <header class="page-header">
       <h1>Instagram 照片下载</h1>
-      <p>从公开帖子中挑选照片，单张保存，或按帖子打包为 ZIP。</p>
+      <p>从公开帖子里挑照片，单张保存，或按帖子打包成 ZIP。</p>
     </header>
     <div class="workspace">
       <section class="input-panel" aria-labelledby="input-title">
         <h2 id="input-title"><label for="links">帖子链接</label></h2>
         <p id="input-help" class="help">每行一个链接，每次最多 10 个帖子。重复链接会自动合并。</p>
         <form id="link-form">
-          <textarea id="links" name="links" rows="4" maxlength="10000" placeholder="https://www.instagram.com/p/…" aria-describedby="input-help" required spellcheck="false" autocapitalize="none"></textarea>
+          <textarea id="links" name="links" rows="3" maxlength="10000" placeholder="https://www.instagram.com/p/…" aria-describedby="input-help" required spellcheck="false" autocapitalize="none"></textarea>
           <div class="actions">
             <button class="primary" id="parse" type="submit">读取照片</button>
             <button class="secondary" id="cancel" type="button" hidden>停止读取</button>
@@ -39,11 +41,11 @@
           <span id="summary"></span>
         </div>
         <div id="empty" class="empty">
-          <span class="empty-icon" aria-hidden="true">▧</span>
+          <span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 64 48"><rect x="4" y="10" width="34" height="34" rx="3"/><rect x="14" y="4" width="34" height="34" rx="3"/><rect x="24" y="0" width="36" height="36" rx="3" class="front"/><circle cx="34" cy="10" r="3.5" class="dot"/><path d="m28 30 9-9 6 5 5-4 8 8"/></svg></span>
           <p>读取后可在这里勾选照片</p>
         </div>
         <div id="results" hidden>
-          <div class="selection-actions">
+          <div class="selection-actions" id="selection-actions">
             <button id="select-all" class="secondary" type="button">全选</button>
             <button id="select-none" class="secondary" type="button">取消全选</button>
             <button id="download" class="primary" type="button" disabled>下载 ZIP</button>
@@ -60,7 +62,7 @@
       <p>私密、已删除或要求登录的帖子无法读取。遇到平台限流时，可先保存已取回的照片，再继续未完成的帖子。</p>
     </details>
   </main>
-  <footer><span>轻工具</span><a href="https://tools.auspex-ai.cn/privacy/">匿名统计说明</a></footer>
-  <script type="module" src="/assets/instagram.js?v=7"></script>
+  <footer><span>轻工具 <i>/</i> Instagram 照片下载</span><a href="https://tools.auspex-ai.cn/privacy/">匿名统计说明</a></footer>
+  <script type="module" src="/assets/instagram.js?v=8"></script>
 </body>
 </html>

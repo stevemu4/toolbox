@@ -3,19 +3,28 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2efe8">
   <title>Instagram 照片下载 · 轻工具</title>
-  <link rel="stylesheet" href="/assets/site.css?v=3">
-  <link rel="stylesheet" href="/assets/stats.css?v=3">
+  <link rel="stylesheet" href="/assets/site.css?v=4">
+  <link rel="stylesheet" href="/instagram/handoff.css?v=1">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 </head>
 <body>
-  <nav class="nav" aria-label="网站导航"><a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">轻工具 <span>Toolbox</span></a><a href="/#tools">返回工具目录</a></nav>
-  <main class="system-page">
-      <h1>Instagram 照片下载</h1>
-      <p>在独立下载器中粘贴公开帖子链接，勾选照片后可单张保存或按帖子打包为 ZIP。</p>
-      <p id="handoff-status" role="status"></p>
-      <a id="open-tool" class="button" href="https://instagram-photo-test-fiora.stevemu4.chatgpt.site/instagram/">打开照片下载器</a>
+  <nav class="nav" aria-label="网站导航">
+    <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a>
+    <a href="/#tools">返回工具目录</a>
+  </nav>
+  <div class="ruler" aria-hidden="true"></div>
+  <main class="system-page photo-handoff">
+    <h1>Instagram 照片下载</h1>
+    <p>在独立下载器里选择公开帖子的照片，单张保存或按帖子打包为 ZIP。</p>
+    <p id="handoff-status" role="status"></p>
+    <a id="open-tool" class="button" href="https://instagram-photo-test-fiora.stevemu4.chatgpt.site/instagram/">打开照片下载器</a>
   </main>
+  <footer>
+    <span class="footer-brand"><img src="/favicon.svg" width="20" height="20" alt="">轻工具</span>
+    <div><a href="/privacy/">隐私说明</a></div>
+  </footer>
   <script defer src="/instagram/handoff.js"></script>
 </body>
 </html>

@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>隐私与匿名统计 · 轻工具</title><link rel="icon" href="/favicon.svg">
-  <link rel="stylesheet" href="/assets/site.css?v=3"><link rel="stylesheet" href="/assets/stats.css?v=3">
+  <link rel="stylesheet" href="/assets/site.css?v=4"><link rel="stylesheet" href="/assets/stats.css?v=4">
 </head>
 <body>
-<nav class="nav" aria-label="网站导航"><a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">轻工具 <span>Toolbox</span></a><a href="/#tools">工具目录</a></nav>
-<main class="stats-main reading">
-  <h1>隐私与匿名统计</h1>
-  <h2>输入的链接会去哪？</h2>
-  <p>首页在你的浏览器中识别链接，交给你选择的工具。公众号扩展在本机打开文章、提取正文和截图。Instagram 下载页由独立站点 Sites 托管，需要向服务请求帖子和照片才能准备下载。</p>
-  <h2>哪些数据参与统计？</h2>
+<nav class="nav" aria-label="网站导航"><a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a><a href="/#tools">工具目录</a></nav><div class="ruler" aria-hidden="true"></div>
+<main class="reading">
+  <header class="page-head"><h1>隐私与匿名统计</h1><p>匿名统计记录页面访问和工具使用结果。下文说明处理文章、照片和测速记录时，各项数据会保存在哪里。</p></header>
+  <h2 data-n="01">输入的链接会去哪？</h2>
+  <p>首页在浏览器中识别链接。公众号扩展在本机 Chrome 中打开微信原文、提取正文和截图，生成的 ZIP 暂存在扩展中，下载成功后清理。打开原文和图片时，浏览器会向微信及其资源服务发出请求。</p>
+  <p>Instagram 照片工具由独立站点 Sites 托管。点击「读取照片」会把帖子链接交给解析服务，预览和下载照片时也会通过该服务请求图片。</p>
+  <h2 data-n="02">哪些数据参与统计？</h2>
   <p>主站记录页面浏览和测速开始、完成、失败及取消。照片工具记录解析与下载准备的开始和结果，以及找到或准备好的照片数量。“已生成下载”表示触发了浏览器保存，最终文件由浏览器管理。</p>
   <p>每个网站在浏览器保存一个随机标识，每 30 天轮换。统计服务接收标识后保存其哈希、日期、页面类别、事件编号和必要的照片数量。工具站和照片下载站各自计数，同一个人使用两个站点可能计为两名访客。匿名数据保存在工具站的 EdgeOne 服务中，管理者凭密码查看。</p>
-  <h2>哪些数据由你掌握？</h2>
-  <p>测速历史保存在当前浏览器。公众号链接、正文和截图不随统计上传。统计服务不保存 Instagram 帖子链接、作者账号、照片地址或照片，也不保存 IP、VPN 节点、测速数值、页面查询参数或来源网址。托管平台提供网络服务时产生的基础设施日志另计。</p>
-  <h2>如何停用统计？</h2>
-  <p>开启浏览器的「请勿跟踪」（DNT）或全球隐私控制（GPC），或禁用本地存储，网站会跳过统计。清理对应网站的浏览器数据可以删除随机标识，也会删除该站点保存在浏览器里的使用记录。</p>
-</main><footer><span class="footer-brand">轻工具 <small>Toolbox</small></span><a href="/#tools">返回工具目录</a></footer>
+  <h2 data-n="03">哪些数据由你掌握？</h2>
+  <p>测速结果和线路备注保存在当前浏览器。公众号草稿、正文和截图不随统计上传。统计服务不保存 Instagram 帖子链接、作者账号、照片地址或照片，也不保存 IP、VPN 节点、测速数值、页面查询参数或来源网址。托管平台提供网络服务时产生的基础设施日志另计。</p>
+  <h2 data-n="04">如何停用统计？</h2>
+  <p>开启浏览器的「请勿跟踪」（DNT）或全球隐私控制（GPC），或禁用本地存储，网站会跳过统计。清除某个网站的浏览器数据会移除该站点的随机标识和本地记录，例如测速历史或链接草稿。公众号扩展的暂存文件由扩展单独管理。</p>
+</main>
+<footer><span class="footer-brand"><img src="/favicon.svg" width="20" height="20" alt="">轻工具</span><div><a href="/#tools">返回工具目录</a></div></footer>
 </body></html>

@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f2efe8">
   <title>网络测速 · 轻工具</title>
   <meta name="description" content="测量当前设备的下载、上传和请求延迟，记录不同线路的表现。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
@@ -13,18 +14,20 @@
 <body>
   <a class="skip" href="#measurement">跳到测速</a>
   <nav class="site-nav" aria-label="网站导航">
-    <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">轻工具 <span class="brand-en">Toolbox</span></a>
+    <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span class="brand-en">Toolbox</span></a>
     <a class="back" href="/">← 工具目录</a>
   </nav>
+  <div class="ruler" aria-hidden="true"></div>
   <main>
     <header>
+      <span class="eyebrow">Speed test · Cloudflare</span>
       <h1>网络测速</h1>
-      <p>从这台设备测量下载、上传和延迟，比较不同线路在同一测速服务下的表现。</p>
+      <p>从这台设备测下载、上传和延迟。换一条线路再测，两次结果放在一起比。</p>
     </header>
 
     <section class="workbench" aria-label="测速工作台" id="measurement">
       <form class="settings panel" id="settings">
-        <h2>测速设置</h2>
+        <h2><span class="step" aria-hidden="true">A</span>测速设置</h2>
         <label for="mode">测试模式</label>
         <select id="mode">
           <option value="light">省流量 · 最多 8 MB</option>
@@ -41,14 +44,15 @@
       </form>
 
       <div class="readout panel">
-        <div class="readout-head"><h2>实时读数</h2><span id="traffic">尚未消耗测速流量</span></div>
+        <div class="readout-head"><h2><span class="live-dot" aria-hidden="true"></span>实时读数</h2><span id="traffic">尚未消耗测速流量</span></div>
         <div class="metrics">
-          <div class="metric"><span class="label">↓ 下载</span><strong id="down">—</strong><span class="unit">Mbps</span><small id="down-sub">平均接收速率</small></div>
-          <div class="metric"><span class="label">↑ 上传</span><strong id="up">—</strong><span class="unit">Mbps</span><small id="up-sub">平均发送速率</small></div>
-          <div class="metric"><span class="label">↔ 延迟</span><strong id="ping">—</strong><span class="unit">ms</span><small id="ping-sub">HTTPS 往返时间</small></div>
+          <div class="metric"><span class="label">↓ 下载 <em>Down</em></span><strong id="down">—</strong><span class="unit">Mbps</span><small id="down-sub">平均接收速率</small></div>
+          <div class="metric"><span class="label">↑ 上传 <em>Up</em></span><strong id="up">—</strong><span class="unit">Mbps</span><small id="up-sub">平均发送速率</small></div>
+          <div class="metric"><span class="label">↔ 延迟 <em>HTTPS RTT</em></span><strong id="ping">—</strong><span class="unit">ms</span><small id="ping-sub">HTTPS 往返时间</small></div>
         </div>
         <div class="chart" aria-hidden="true">
           <svg viewBox="0 0 900 84" preserveAspectRatio="none">
+            <defs><linearGradient id="trace-fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="900" y2="0"><stop offset="0" stop-color="#ff4f00" stop-opacity=".25"/><stop offset="1" stop-color="#ff4f00"/></linearGradient></defs>
             <path class="axis" d="M0 16H900 M0 48H900 M0 80H900"/>
             <path class="trace" id="trace"/>
           </svg>
@@ -61,7 +65,7 @@
 
     <section class="history-section" aria-labelledby="history-title">
       <div class="section-head">
-        <div><h2 id="history-title">测速记录</h2><p>最近 50 条完整结果保存在此浏览器。</p></div>
+        <div><h2 id="history-title"><span class="step" aria-hidden="true">B</span>测速记录</h2><p>最近 50 条完整结果保存在此浏览器。</p></div>
         <button type="button" class="secondary" id="copy" disabled>复制记录</button>
       </div>
       <div id="comparison" class="compare panel" hidden>
@@ -79,7 +83,7 @@
     </section>
 
     <section class="route panel" aria-labelledby="route-title">
-      <div class="section-head"><h2 id="route-title">出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
+      <div class="section-head"><h2 id="route-title"><span class="step" aria-hidden="true">C</span>出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
       <dl class="identity">
         <div><dt>出口 IP</dt><dd id="exit-ip">—</dd></div>
         <div><dt>出口估计地区</dt><dd id="exit-region">—</dd></div>
@@ -101,6 +105,6 @@
       <p>出口地区来自 Cloudflare 的 IP 定位。测速机房是接收请求的数据中心。切换 Wi-Fi、热点或运营商也可能改变出口 IP，更换网络后应重新设置直连基准。</p>
     </details>
   </main>
-  <footer><span>轻工具 / 网络测速</span><a href="/privacy/">隐私说明</a></footer>
+  <footer><span>轻工具 <i>/</i> 网络测速</span><a href="/privacy/">隐私说明</a></footer>
 </body>
 </html>
