@@ -3,7 +3,7 @@ export function createInstagramAnalytics(env = globalThis) {
   const noop = { start: () => null, finish: () => {} };
   let visitor;
   try {
-    if (env.location.hostname !== 'instagram-photo-test-fiora.stevemu4.chatgpt.site' || env.location.pathname !== '/instagram/' || env.navigator.doNotTrack === '1' || env.navigator.globalPrivacyControl) return noop;
+    if (env.location.hostname !== 'tools.auspex-ai.cn' || env.location.pathname !== '/instagram/' || env.navigator.doNotTrack === '1' || env.navigator.globalPrivacyControl) return noop;
     const key = 'toolbox-visitor-v1', old = JSON.parse(env.localStorage.getItem(key) || 'null');
     visitor = old && old.expires > Date.now() && /^[a-f0-9-]{36}$/.test(old.id) ? old.id : env.crypto.randomUUID();
     if (!old || visitor !== old.id) env.localStorage.setItem(key, JSON.stringify({ id: visitor, expires: Date.now() + 30 * 86400000 }));

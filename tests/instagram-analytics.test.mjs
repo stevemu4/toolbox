@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID,createHash} from 'node:crypto';
-import {makeAnalytics,instagramOrigin} from '../server/analytics.mjs';
+import {makeAnalytics} from '../server/analytics.mjs';
+const instagramOrigin='https://tools.auspex-ai.cn';
 const time=Date.parse('2026-10-16T02:00:00Z');
 function setup(){
  const data=new Map();const store={async list({prefix,limit=Infinity}){return {blobs:[...data.keys()].filter(k=>k.startsWith(prefix)).slice(0,limit).map(key=>({key}))}},async set(k,v,{onlyIfNew}){if(onlyIfNew&&data.has(k))throw Object.assign(Error(),{code:'PRECONDITION_FAILED'});data.set(k,v)},async get(k){return JSON.parse(data.get(k)||'null')}};
@@ -11,10 +12,11 @@ function setup(){
  return {data,api,post,report,store};
 }
 const e=(type,photos)=>({id:randomUUID(),at:time,path:'/instagram/',type,...(photos===undefined?{}:{photos})});
-test('Sites preflight is narrow; report has no cross-origin access',async()=>{
- const t=setup();const pre=(origin,method='POST',headers='content-type')=>t.api(new Request('https://tools.auspex-ai.cn/api/analytics/collect',{method:'OPTIONS',headers:{Origin:origin,'Access-Control-Request-Method':method,'Access-Control-Request-Headers':headers}}));
- const ok=await pre(instagramOrigin);assert.equal(ok.status,200);assert.equal(ok.headers.get('access-control-allow-origin'),instagramOrigin);assert.equal(ok.headers.get('access-control-allow-credentials'),null);
- for(const r of [await pre('https://evil.example'),await pre(instagramOrigin,'DELETE'),await pre(instagramOrigin,'POST','authorization')])assert.equal(r.status,403);
+test('retired Sites origin cannot send telemetry',async()=>{
+ const t=setup(), old='https://instagram-photo-test-fiora.stevemu4.chatgpt.site';
+ const pre=await t.api(new Request(instagramOrigin+'/api/analytics/collect',{method:'OPTIONS',headers:{Origin:old}}));
+ assert.equal(pre.status,403);
+ assert.equal((await t.post([e('pageview')],old)).status,403);
  assert.equal((await t.report()).headers.get('access-control-allow-origin'),null);
 });
 test('Instagram counts survive retry without changing existing speed totals or retaining URLs',async()=>{
@@ -25,9 +27,9 @@ test('Instagram counts survive retry without changing existing speed totals or r
  assert(!JSON.stringify([...t.data]).includes('private'));assert.equal([...t.data.keys()].filter(k=>k.startsWith('events/')).length,7);
 });
 test('reject invalid counts, cross-tool events and spoofed host; respect privacy on CORS requests',async()=>{
- const t=setup();for(const event of [e('instagram_download_ready',-1),e('instagram_download_ready',1.5),e('instagram_download_ready',1001),e('instagram_parse_success',101),e('instagram_parse_success'),e('instagram_parse_start',1),e('speed_start'),{...e('pageview'),path:'/network/'},{...e('instagram_parse_start'),path:'/'}])assert.equal((await t.post([event])).status,400);
+ const t=setup();for(const event of [e('instagram_download_ready',-1),e('instagram_download_ready',1.5),e('instagram_download_ready',1001),e('instagram_parse_success',101),e('instagram_parse_success'),e('instagram_parse_start',1),e('speed_start'),{...e('pageview'),path:'/invalid/'},{...e('instagram_parse_start'),path:'/'}])assert.equal((await t.post([event])).status,400);
  assert.equal((await t.post([e('pageview')],instagramOrigin,{'eo-pages-host':'evil.example'})).status,403);
- for(const headers of [{dnt:'1'},{'sec-gpc':'1'}]) {const r=await t.post([e('pageview')],instagramOrigin,headers);assert.equal(r.status,200);assert.equal(r.headers.get('access-control-allow-origin'),instagramOrigin);}
+ for(const headers of [{dnt:'1'},{'sec-gpc':'1'}]) {const r=await t.post([e('pageview')],instagramOrigin,headers);assert.equal(r.status,200);assert.equal(r.headers.get('access-control-allow-origin'),null);}
  assert.equal(t.data.size,0);
 });
 test('failed photo-count read is marked partial rather than presented as complete',async()=>{

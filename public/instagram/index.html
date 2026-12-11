@@ -5,27 +5,64 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f2efe8">
   <title>Instagram 照片下载 · 轻工具</title>
-  <meta name="description" content="在独立下载器里选择公开 Instagram 帖子的照片，单张保存或按帖子打包为 ZIP。">
-  <link rel="stylesheet" href="/assets/site.css?v=4">
-  <link rel="stylesheet" href="/instagram/handoff.css?v=1">
+  <meta name="description" content="批量读取公开 Instagram 帖子，挑选照片并按原帖顺序打包下载。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/instagram.css?v=4">
 </head>
 <body>
-  <nav class="nav" aria-label="网站导航">
+  <a class="skip" href="#links">跳至帖子输入</a>
+  <nav class="site-nav" aria-label="网站导航">
     <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a>
-    <a href="/#tools">返回工具目录</a>
+    <a class="back" href="/#tools">返回工具目录</a>
   </nav>
   <div class="ruler" aria-hidden="true"></div>
-  <main class="system-page photo-handoff">
-    <h1>Instagram 照片下载</h1>
-    <p>在独立下载器里选择公开帖子的照片，单张保存或按帖子打包为 ZIP。</p>
-    <p id="handoff-status" role="status"></p>
-    <a id="open-tool" class="button" href="https://instagram-photo-test-fiora.stevemu4.chatgpt.site/instagram/">打开照片下载器</a>
+  <main>
+    <header class="page-header">
+      <h1>Instagram 照片下载</h1>
+      <p>从公开帖子里挑照片，单张保存，或按帖子打包成 ZIP。</p>
+    </header>
+    <div class="workspace">
+      <section class="input-panel" aria-labelledby="input-title">
+        <h2 id="input-title"><label for="links">帖子链接</label></h2>
+        <p id="input-help" class="help">每行一个链接，每次最多 10 个帖子。重复链接会自动合并。</p>
+        <form id="link-form">
+          <textarea id="links" name="links" rows="3" maxlength="10000" placeholder="https://www.instagram.com/p/…" aria-describedby="input-help" required spellcheck="false" autocapitalize="none"></textarea>
+          <div class="actions">
+            <button class="primary" id="parse" type="submit">读取照片</button>
+            <button class="secondary" id="cancel" type="button" hidden>停止读取</button>
+          </div>
+        </form>
+        <p id="status" role="status" aria-live="polite">等待读取帖子</p>
+        <button id="retry" class="secondary" type="button" hidden>继续未完成的帖子</button>
+      </section>
+      <section class="result-panel" aria-labelledby="results-title">
+        <div class="panel-heading">
+          <h2 id="results-title">照片清单</h2>
+          <span id="summary"></span>
+        </div>
+        <div id="empty" class="empty">
+          <span class="empty-icon" aria-hidden="true"><svg viewBox="0 0 64 48"><rect x="4" y="10" width="34" height="34" rx="3"/><rect x="14" y="4" width="34" height="34" rx="3"/><rect x="24" y="0" width="36" height="36" rx="3" class="front"/><circle cx="34" cy="10" r="3.5" class="dot"/><path d="m28 30 9-9 6 5 5-4 8 8"/></svg></span>
+          <p>读取后可在这里勾选照片</p>
+        </div>
+        <div id="results" hidden>
+          <div class="selection-actions" id="selection-actions">
+            <button id="select-all" class="secondary" type="button">全选</button>
+            <button id="select-none" class="secondary" type="button">取消全选</button>
+            <button id="download" class="primary" type="button" disabled>下载 ZIP</button>
+            <button id="stop-download" class="secondary" type="button" hidden>停止下载</button>
+          </div>
+          <p id="download-status" role="status" aria-live="polite"></p>
+          <div id="posts"></div>
+        </div>
+      </section>
+    </div>
+    <details class="instructions">
+      <summary>支持哪些帖子和文件？</summary>
+      <p>支持公开单图和多图帖子，视频会被跳过。照片保留可取得的清晰度，ZIP 按帖子分文件夹并保留原帖序号。每张上限 24 MB，每包上限 200 MB。</p>
+      <p>私密、已删除或要求登录的帖子无法读取。遇到平台限流时，可先保存已取回的照片，再继续未完成的帖子。</p>
+    </details>
   </main>
-  <footer>
-    <span class="footer-brand"><img src="/favicon.svg" width="20" height="20" alt="">轻工具</span>
-    <div><a href="/privacy/">隐私说明</a></div>
-  </footer>
-  <script defer src="/instagram/handoff.js"></script>
+  <footer><span>轻工具 <i>/</i> Instagram 照片下载</span><a href="/privacy/">匿名统计说明</a></footer>
+  <script type="module" src="/assets/instagram.js?v=8"></script>
 </body>
 </html>

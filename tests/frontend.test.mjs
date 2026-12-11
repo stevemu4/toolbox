@@ -44,31 +44,11 @@ test('home.js routes username Instagram URLs and strips Chinese punctuation from
   assert.equal(attrs.get('aria-invalid'), 'true');
 });
 
-test('instagram handoff accepts username post URLs and strips fragment cleanly', () => {
-  const source = fs.readFileSync('public/instagram/handoff.js', 'utf8');
-  const openTool = { href: 'https://instagram-photo-test-fiora.stevemu4.chatgpt.site/instagram/' };
-  const statusEl = { textContent: '' };
-  let replaced = null;
-  const ctx = vm.createContext({
-    URL,
-    URLSearchParams,
-    location: {
-      pathname: '/instagram/',
-      search: '',
-      hash: '#url=' + encodeURIComponent('https://instagram.com/some.user/p/AbC_123/'),
-    },
-    history: {
-      state: null,
-      replaceState: (_s, _t, url) => { replaced = url; },
-    },
-    document: {
-      getElementById: id => ({ 'open-tool': openTool, 'handoff-status': statusEl }[id]),
-    },
-  });
-  vm.runInContext(source, ctx);
-  assert.equal(replaced, '/instagram/');
-  assert.equal(openTool.href, 'https://instagram-photo-test-fiora.stevemu4.chatgpt.site/instagram/#url=https%3A%2F%2Fwww.instagram.com%2Fp%2FAbC_123%2F');
-  assert.match(statusEl.textContent, /帖子已就绪/);
+test('Instagram route serves the downloader and same-origin assets', () => {
+  const page = fs.readFileSync('public/instagram/index.html', 'utf8');
+  assert.match(page, /id="parse"/);
+  assert.match(page, /src="\/assets\/instagram.js/);
+  assert.doesNotMatch(page, /chatgpt\.site|handoff/);
 });
 
 test('network.js works without crypto.randomUUID (offline file://) and distinguishes unverified end exit', async () => {

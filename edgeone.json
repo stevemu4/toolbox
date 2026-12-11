@@ -2,6 +2,7 @@
   "name": "fiora-toolbox",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "cloudFunctions": { "nodejs": { "maxDuration": 60 } },
   "headers": [
     {
       "source": "/*",

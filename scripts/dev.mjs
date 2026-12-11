@@ -1,8 +1,9 @@
+import { makeInstagram } from '../server/instagram.mjs';
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
 import { createHash } from 'node:crypto';
-import { makeAnalytics, instagramOrigin } from '../server/analytics.mjs';
+import { makeAnalytics } from '../server/analytics.mjs';
 
 const root = resolve('public');
 const port = Number(process.env.PORT) || 8765;
@@ -21,7 +22,13 @@ const store = {
 };
 const api = makeAnalytics(store, { adminHash });
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.zip': 'application/zip' };
-const photoPort = Number(process.env.INSTAGRAM_PREVIEW_PORT);
+const igData = new Map();
+const igApi = makeInstagram({
+  get: async k => structuredClone(igData.get(k) ?? null),
+  setJSON: async (k, v) => { igData.set(k, structuredClone(v)); },
+  delete: async k => { igData.delete(k); },
+  list: async ({prefix, limit}) => ({blobs: [...igData.keys()].filter(k=>k.startsWith(prefix)).sort().slice(0,limit).map(key=>({key}))}),
+});
 const allowedHosts = new Set([`127.0.0.1:${port}`, `localhost:${port}`, '127.0.0.1', 'localhost']);
 http.createServer(async (req, res) => {
   try {
@@ -31,7 +38,7 @@ http.createServer(async (req, res) => {
       return res.end('Forbidden host');
     }
     const url = new URL(req.url, 'http://' + host);
-    if (url.pathname.startsWith('/api/analytics/')) {
+    if (url.pathname === '/api/instagram' || url.pathname.startsWith('/api/analytics/')) {
       const headers = new Headers();
       for (const [k, v] of Object.entries(req.headers)) {
         if (k.toLowerCase() === 'eo-pages-host') continue;
@@ -39,7 +46,7 @@ http.createServer(async (req, res) => {
         else if (v !== undefined) headers.set(k, v);
       }
       const request = new Request(url, { method: req.method, headers, ...(req.method === 'POST' ? { body: req, duplex: 'half' } : {}) });
-      const response = await api(request);
+      const response = await (url.pathname === '/api/instagram' ? igApi : api)(request);
       res.writeHead(response.status, Object.fromEntries(response.headers));
       res.end(Buffer.from(await response.arrayBuffer()));
       return;
@@ -53,10 +60,7 @@ http.createServer(async (req, res) => {
       }
       file = resolve(file, 'index.html');
     }
-    let body = await readFile(file);
-    if (Number.isInteger(photoPort) && photoPort > 0 && photoPort <= 65535 && file === resolve(root, 'instagram/index.html')) {
-      body = body.toString().replace(instagramOrigin, 'http://127.0.0.1:' + photoPort);
-    }
+    const body = await readFile(file);
     res.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
     res.end(body);
   } catch {

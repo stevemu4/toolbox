@@ -1,6 +1,6 @@
 import {mediaFromHTML, htmlMarkers} from './instagram-html.js';
 import {readText} from './instagram-io.js';
-import {shortcode, imageURL} from './instagram.js';
+import {shortcode, imageURL} from './instagram-media.js';
 
 const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
 const cookieNames = new Set(['csrftoken', 'mid', 'ig_did', 'ig_nrcb', 'datr']);

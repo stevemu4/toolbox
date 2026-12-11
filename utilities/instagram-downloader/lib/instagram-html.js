@@ -1,7 +1,7 @@
 // Extract exact-shortcode media from inert page JSON. Successful parsing does
 // not imply stable anonymous upstream availability.
 // Circular import with instagram.js is safe: imageURL is a hoisted function declaration.
-import {imageURL} from './instagram.js';
+import {imageURL} from './instagram-media.js';
 
 // Parse the JSON value (object/array/string) that starts at or after `from`.
 // String-aware bracket matching, so braces inside strings are ignored.

@@ -1,12 +1,12 @@
 # 工具合集
 
-主站提供测速、公众号归档和 Instagram 工具入口。扩展源码在 `wechat-source/`，独立工具在 `utilities/`，海报技能在 `skills/`。 [历史改动说明](./CHANGELOG.md)
+主站提供测速、公众号归档和 Instagram 照片下载。扩展源码在 `wechat-source/`，独立工具在 `utilities/`，海报技能在 `skills/`。 [历史改动说明](./CHANGELOG.md)
 
 ## 本机预览
 
 在仓库根目录运行 `npm run dev`，打开 [本机工具站](http://127.0.0.1:8765/)。测速会访问 Cloudflare。公众号需要在电脑 Chrome 中安装页面提供的 2.4.1 扩展。扩展信任本机 8765 端口，独立公众号服务与完整主站可任选一个占用该端口。统计页在本机使用内存数据，预览密码为 `local-preview-only`。
 
-Instagram 下载器有独立的 Sites Worker 与轻量本机网关。主站默认链接到线上下载器。本机联调时先按 [下载器说明](./utilities/instagram-downloader/README.md) 启动本地服务，再以 `INSTAGRAM_PREVIEW_PORT=4318 npm run dev` 启动主站，端口取实际服务的监听端口。
+Instagram 下载器在主站同域提供页面和 API，海外 EdgeOne Cloud Functions 直接读取公开帖子，Blob 保存缓存、图片白名单与读取状态。本机运行 `npm run dev` 即可在 `/instagram/` 联调，本地缓存仅保存在内存中。
 
 ## 生产统计鉴权配置
 

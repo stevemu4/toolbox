@@ -4,7 +4,7 @@ import {webcrypto} from 'node:crypto';
 import {createInstagramAnalytics} from '../public/assets/instagram-analytics.js';
 function setup(overrides={}){
  const listeners={},timers=new Map(),calls=[],beacons=[],data=new Map();let seq=0;
- const env={location:{hostname:'instagram-photo-test-fiora.stevemu4.chatgpt.site',pathname:'/instagram/'},navigator:{sendBeacon(url,blob){beacons.push({url,blob});return true}},localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},crypto:webcrypto,setTimeout:fn=>{const id=++seq;timers.set(id,fn);return id},clearTimeout:id=>timers.delete(id),addEventListener:(type,fn)=>{listeners[type]=fn},fetch:async(url,options)=>{calls.push({url,options});return {ok:true,status:200}},...overrides};
+ const env={location:{hostname:'tools.auspex-ai.cn',pathname:'/instagram/'},navigator:{sendBeacon(url,blob){beacons.push({url,blob});return true}},localStorage:{getItem:k=>data.get(k)||null,setItem:(k,v)=>data.set(k,v)},crypto:webcrypto,setTimeout:fn=>{const id=++seq;timers.set(id,fn);return id},clearTimeout:id=>timers.delete(id),addEventListener:(type,fn)=>{listeners[type]=fn},fetch:async(url,options)=>{calls.push({url,options});return {ok:true,status:200}},...overrides};
  const api=createInstagramAnalytics(env);const flush=async()=>{const batch=[...timers.values()];timers.clear();for(const fn of batch)await fn()};return {api,env,listeners,timers,calls,beacons,flush};
 }
 test('DNT, GPC, blocked storage and preview hosts do not send telemetry',async()=>{

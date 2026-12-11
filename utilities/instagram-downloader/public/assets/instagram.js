@@ -344,19 +344,6 @@ window.addEventListener('pagehide', () => {
   objectURLs.clear();
 });
 
-// Loopback previews link back to the local directory that opened the tool.
-if (window.location?.hostname === '127.0.0.1' && document.referrer) {
-  try {
-    const referral = new URL(document.referrer);
-    if (referral.protocol === 'http:' && referral.hostname === '127.0.0.1') {
-      for (const link of document.querySelectorAll('a[href^="https://tools.auspex-ai.cn/"]')) {
-        const current = new URL(link.href);
-        link.href = referral.origin + current.pathname + current.hash;
-      }
-    }
-  } catch { /* Ignore malformed document.referrer values. */ }
-}
-
 // Reserve the actual toolbar height for keyboard focus, including when its controls wrap.
 const selectionBar = $('selection-actions');
 if (selectionBar && typeof ResizeObserver === 'function') {

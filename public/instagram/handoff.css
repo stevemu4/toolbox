@@ -1,5 +1,0 @@
-.photo-handoff.system-page { padding-block: clamp(28px, 5vw, 58px); }
-.photo-handoff h1 { margin-top: 0; font-size: clamp(2rem, 4.7vw, 4.1rem); }
-.photo-handoff p { margin-block: 12px 18px; font-size: 1rem; }
-.photo-handoff #handoff-status:empty { display: none; }
-.photo-handoff #handoff-status:not(:empty) { font-weight: 600; color: var(--ink); }

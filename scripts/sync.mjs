@@ -92,6 +92,9 @@ await syncFile('wechat-source/extension/core.js', 'wechat-source/web/core.js');
 for (const file of ['app.js', 'config.js', 'core.js', 'style.css', 'workspace.js']) {
   await syncFile(`wechat-source/web/${file}`, `public/wechat/${file}`);
 }
+for (const name of ['instagram/index.html', 'assets/instagram.css', 'assets/instagram.js', 'assets/instagram-analytics.js', 'assets/photo-zip.js']) {
+  await syncFile('utilities/instagram-downloader/public/' + name, 'public/' + name);
+}
 await syncExtensionZip();
 execFileSync(
   process.execPath,

@@ -1,6 +1,6 @@
-# Instagram 照片下载器（Sites Worker）
+# Instagram 照片下载器
 
-轻工具站的独立 Instagram 公开帖子照片解析与下载服务，前端静态页位于 `public/instagram/` 与 `public/assets/`，后端 API 入口位于 `app/api/instagram/route.ts`（调用 `lib/instagram-cloud.js` 与 Cloudflare D1 缓存）。
+生产入口在主站 `/instagram/`。页面与资源以本目录 `public/` 为源，根目录 `npm run sync` 同步到主站。EdgeOne 云函数通过 `server/instagram.mjs` 调用公开帖子解析器。主站开发预览见根目录 README。以下为独立开发和历史 Sites 部署的参考。
 
 ## 本机预览与联调
 
@@ -10,10 +10,10 @@
 node scripts/instagram-gateway.mjs
 ```
 
-默认监听 `http://127.0.0.1:4318/instagram/`。在仓库根目录联调主站交接页时运行：
+默认监听 `http://127.0.0.1:4318/instagram/`。独立网关仅用于组件调试。主站在根目录独立启动：
 
 ```bash
-INSTAGRAM_PREVIEW_PORT=4318 npm run dev
+npm run dev
 ```
 
 环境变量：

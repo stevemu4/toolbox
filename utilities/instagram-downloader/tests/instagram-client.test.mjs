@@ -5,7 +5,6 @@ import {readFile} from 'node:fs/promises';
 import {zipPhotos} from '../public/assets/photo-zip.js';
 
 const source = (await readFile(new URL('../public/assets/instagram.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
-const portal = await readFile(new URL('../../../public/instagram/handoff.js', import.meta.url), 'utf8').catch(() => null);
 const postURL = code => `https://www.instagram.com/p/${code}/`;
 const post = code => ({ok: true, json: async () => ({code, url: postURL(code), photos: [{url: 'https://scontent.cdninstagram.com/a.jpg', index: 1, width: 800, height: 600}]})});
 
@@ -105,20 +104,6 @@ test('only explicit HTTPS post URLs populate an empty input, with no tracking qu
     const old = client({hash, draft: 'my draft'});
     assert.equal(old.get('links').value, 'my draft');
     assert.equal(old.location.hash, '#tab=one');
-  }
-});
-
-test('the portal cleans the fragment and hands off a canonical post only through its button', {skip: !portal}, () => {
-  for (const [value, expected] of [
-    ['https://instagram.com/reel/A/?igsh=discard', postURL('A')],
-    ['https://instagram.com:8443/p/A/', null], ['https://other.example/p/A/', null],
-  ]) {
-    const location = new URL('https://tools.example/instagram/#' + new URLSearchParams({url: value}));
-    const button = {href: 'https://photos.example/instagram/'}, status = {};
-    vm.runInNewContext(portal, {location, history: {replaceState(_s, _n, url) { location.href = new URL(url, location).href; }}, URL, URLSearchParams,
-      document: {getElementById: key => key === 'open-tool' ? button : status}});
-    assert.equal(location.hash, '');
-    assert.equal(new URLSearchParams(new URL(button.href).hash.slice(1)).get('url'), expected);
   }
 });
 
