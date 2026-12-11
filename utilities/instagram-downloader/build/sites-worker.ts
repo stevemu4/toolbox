@@ -2,6 +2,34 @@ import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
+const files = import.meta.glob<string>(
+  ["../public/instagram/*.html", "../public/assets/*.{css,js}", "../public/favicon.svg"],
+  { eager: true, query: "?raw", import: "default" },
+);
+const mime: Record<string, string> = {
+  html: "text/html", css: "text/css", js: "text/javascript", svg: "image/svg+xml",
+};
+
+function publicFile(request: Request) {
+  const url = new URL(request.url);
+  if (url.pathname === "/instagram") {
+    url.pathname += "/";
+    return Response.redirect(url, 308);
+  }
+  const path = url.pathname === "/instagram/" ? "/instagram/index.html" : url.pathname;
+  const body = files["../public" + path];
+  if (typeof body !== "string") return null;
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
+  }
+  return new Response(request.method === "HEAD" ? null : body, {
+    headers: {
+      "Content-Type": mime[path.slice(path.lastIndexOf(".") + 1)] + "; charset=utf-8",
+      "Cache-Control": "public, max-age=0, must-revalidate",
+    },
+  });
+}
+
 export default {
   fetch(request: Request, env: Cloudflare.Env, ctx: ExecutionContext<{ CONNECTORS?: ConnectorBinding }>) {
     let binding = ctx.props?.CONNECTORS;
@@ -24,7 +52,7 @@ export default {
       };
     }
     return runWithConnectorBinding(binding, async () => {
-      const response = await handler.fetch(request, env, ctx);
+      const response = publicFile(request) ?? await handler.fetch(request, env, ctx);
       const headers = new Headers(response.headers);
       headers.set("X-Content-Type-Options", "nosniff");
       headers.set("X-Frame-Options", "DENY");
