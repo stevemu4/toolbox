@@ -62,6 +62,7 @@ const getList = async (options: Options, noCache: boolean): Promise<RouterResTyp
     headers: {
       "Content-Type": "application/json; charset=utf-8",
     },
+    cacheVariant: "wap-site1-platform2",
     body: {
       partner_id: "wap",
       param: {

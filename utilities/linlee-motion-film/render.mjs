@@ -1,3 +1,4 @@
+import {assetDirectory, checkAssets} from './assets.mjs';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
@@ -71,10 +72,13 @@ async function openBrowser() {
     await page('Page.enable');
     const url = pathToFileURL(path.join(here, 'a.html'));
     url.searchParams.set('render', '1');
+    url.searchParams.set('assets', pathToFileURL(assetDirectory + path.sep).href);
     const navigation = await page('Page.navigate', { url: url.href });
     if (navigation.errorText) throw new Error(navigation.errorText);
     for (let i = 0; i < 80; i++) {
-      if (await run('Boolean(window.READY && window.motionDuration)')) break;
+      const state = await run('({ready: window.READY && window.motionDuration, error: window.motionError})');
+      if (state.error) throw Error(state.error);
+      if (state.ready) break;
       if (i === 79) throw new Error('The video timeline did not initialize');
       await new Promise(resolve => setTimeout(resolve, 100));
     }
@@ -95,10 +99,18 @@ async function openBrowser() {
 }
 
 const [mode, destination, ...rest] = process.argv.slice(2);
+if (mode === 'check-export') {
+  await checkAssets('export');
+  process.exit(0);
+}
 if (!['frames', 'stills'].includes(mode) || !destination) {
   console.error('node render.mjs stills <folder> <second> ...\nnode render.mjs frames <encoder> <mp4> [width] [start frame] [frame count]');
   process.exit(2);
 }
+if (mode === 'stills' && (!rest.length || rest.some(value => !Number.isFinite(Number(value)) || Number(value) < 0))) {
+  throw Error('请至少指定一个非负的静帧时间（秒）。');
+}
+await checkAssets('visual');
 const browser = await openBrowser();
 try {
   if (mode === 'stills') {

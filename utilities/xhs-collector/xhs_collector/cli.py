@@ -6,7 +6,8 @@ import sys
 import time
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Iterator
+from uuid import uuid4
 
 from .backends import OpenCliBackend, OpenCliError
 from .models import CollectorRecord
@@ -71,18 +72,49 @@ def main(argv: list[str] | None = None) -> int:
         print(backend.doctor())
         return 0 if backend.available() else 2
 
+    if args.csv and args.csv.resolve() == args.out.resolve():
+        print("JSONL 和 CSV 需要不同的输出文件。", file=sys.stderr)
+        return 2
+    total = 0
+    csv_rows: list[CollectorRecord] = []
     try:
-        records = run_command(args, backend)
-    except OpenCliError as exc:
-        print(f"采集失败：{exc}", file=sys.stderr)
+        batches = keyword_batches(args, backend) if args.command == "batch-search" else [run_command(args, backend)]
+        for records in batches:
+            total += append_jsonl(args.out, records)
+            if args.csv:
+                csv_rows.extend(records)
+    except (OpenCliError, OSError) as exc:
+        print(f"采集未完成：{exc}。已写入 {total} 条记录到 {args.out}", file=sys.stderr)
+        if args.csv and csv_rows:
+            try:
+                write_csv(args.csv, csv_rows)
+            except OSError as csv_error:
+                print(f"CSV 写入失败：{csv_error}", file=sys.stderr)
         return 1
-
-    if hasattr(args, "out"):
-        written = append_jsonl(args.out, records)
-        if args.csv:
-            write_csv(args.csv, records)
-        print(f"完成：写入 {written} 条记录到 {args.out}")
+    if args.csv:
+        try:
+            write_csv(args.csv, csv_rows)
+        except OSError as exc:
+            print(f"JSONL 已保存，CSV 写入失败：{exc}", file=sys.stderr)
+            return 1
+    print(f"完成：写入 {total} 条记录到 {args.out}")
     return 0
+
+
+def keyword_batches(args: argparse.Namespace, backend: OpenCliBackend) -> Iterator[list[CollectorRecord]]:
+    for index, keyword in enumerate(read_keywords(args.keyword_file)):
+        if index:
+            polite_sleep(args.min_delay, args.jitter)
+        records = collect_payload(
+            call=lambda: backend.search(keyword),
+            fmt=args.format,
+            source="opencli.search",
+            query=keyword,
+            raw_dir=args.raw_dir,
+            raw_name=safe_name(f"search-{keyword}"),
+        )[: args.per_keyword]
+        stamp(records, iso_now())
+        yield records
 
 
 def run_command(args: argparse.Namespace, backend: OpenCliBackend) -> list[CollectorRecord]:
@@ -104,22 +136,7 @@ def run_command(args: argparse.Namespace, backend: OpenCliBackend) -> list[Colle
         return records
 
     if args.command == "batch-search":
-        keywords = read_keywords(args.keyword_file)
-        all_records: list[CollectorRecord] = []
-        for index, keyword in enumerate(keywords):
-            if index:
-                polite_sleep(args.min_delay, args.jitter)
-            records = collect_payload(
-                call=lambda keyword=keyword: backend.search(keyword),
-                fmt=args.format,
-                source="opencli.search",
-                query=keyword,
-                raw_dir=args.raw_dir,
-                raw_name=safe_name(f"search-{keyword}"),
-            )[: args.per_keyword]
-            stamp(records, now)
-            all_records.extend(records)
-        return all_records
+        return [record for batch in keyword_batches(args, backend) for record in batch]
 
     if args.command == "note":
         record = collect_raw_record(
@@ -251,7 +268,7 @@ def save_raw(raw_dir: Path | None, name: str, raw: str) -> None:
     if not raw_dir:
         return
     raw_dir.mkdir(parents=True, exist_ok=True)
-    path = raw_dir / f"{name}-{int(time.time())}.txt"
+    path = raw_dir / f"{name}-{time.time_ns()}-{uuid4().hex[:8]}.txt"
     path.write_text(raw, encoding="utf-8")
 
 

@@ -21,11 +21,18 @@ app.use(prettyJSON());
 app.use(trimTrailingSlash());
 // CORS
 app.use("*", cors({
-    // 可写为数组
     origin: (origin) => {
-        // 是否指定域名
-        const isSame = config.ALLOWED_HOST && origin.endsWith(config.ALLOWED_HOST);
-        return isSame ? origin : config.ALLOWED_DOMAIN;
+        const domain = config.ALLOWED_HOST.trim().toLowerCase();
+        if (!domain)
+            return config.ALLOWED_DOMAIN === "*" || origin === config.ALLOWED_DOMAIN ? config.ALLOWED_DOMAIN : null;
+        try {
+            const url = new URL(origin);
+            const permittedHost = url.hostname === domain || url.hostname.endsWith("." + domain);
+            return (url.protocol === "http:" || url.protocol === "https:") && url.origin === origin && permittedHost ? origin : null;
+        }
+        catch {
+            return null;
+        }
     },
     allowMethods: ["POST", "GET", "OPTIONS"],
     allowHeaders: ["X-Custom-Header", "Upgrade-Insecure-Requests"],

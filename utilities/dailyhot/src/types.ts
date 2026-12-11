@@ -41,6 +41,8 @@ export interface Get {
   url: string;
   headers?: Record<string, string | string[]>;
   params?: Record<string, string | number>;
+  /** Public representation for requests carrying per-request transport metadata. */
+  cacheVariant?: string;
   timeout?: number;
   noCache?: boolean;
   ttl?: number;
@@ -52,6 +54,8 @@ export interface Post {
   url: string;
   headers?: Record<string, string | string[]>;
   body?: string | object | Buffer | undefined;
+  /** Public representation for requests carrying per-request transport metadata. */
+  cacheVariant?: string;
   timeout?: number;
   noCache?: boolean;
   ttl?: number;

@@ -17,6 +17,7 @@ const getList = async (noCache) => {
     const result = await get({
         url,
         noCache,
+        cacheVariant: "public-daily-rank",
         headers: genHeaders(),
     });
     const list = result.data.data;

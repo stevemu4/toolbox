@@ -49,3 +49,11 @@ test('cleanup failure retains verified receipt and can be recovered safely',asyn
  const manager=createArchiveManager({store:wrapped,downloads:{},save:async()=>({id:9,state:'complete'})});await manager.download(f.b);await manager.settled(f.b.id);assert.equal(f.b.package.status,'cleanup-pending');assert.equal((await f.store.files(f.b.id)).length,2);
  fail=false;await manager.recover(f.b);assert.equal(f.b.package.status,'downloaded');assert.equal((await f.store.files(f.b.id)).length,0);
 });
+
+test('unclaimed ZIPs never evict any of the 30 most recent archived records', async () => {
+  const {retainBatchHistory} = await import('../extension/archive.js');
+  const pending = Array.from({length: 35}, (_, id) => ({id, archiveMode: 'zip', package: {status: 'ready'}}));
+  const history = Array.from({length: 32}, (_, i) => ({id: 100 + i, archiveMode: 'zip', package: {status: 'downloaded'}}));
+  history[2] = {id: 102, jobs: []};
+  assert.deepEqual(retainBatchHistory([...pending, ...history]), [...pending, ...history.slice(0, 30)]);
+});

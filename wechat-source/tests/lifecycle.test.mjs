@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 const realTimer=globalThis.setTimeout;
 globalThis.setTimeout=(fn)=>{setImmediate(fn);return 1;};
 let listeners=[],external,store={},session={},removedListeners=[],downloads=[],tabs=new Map(),nextTab=1,broken=true,hold=false,release;
-let actualRuns=0,windowCount=0,runnerAvailable=true;
+let actualRuns=0,windowCount=0,runnerAvailable=true,failNextStateWrite=false;
 globalThis.OffscreenCanvas=class {constructor(w,h){this.width=w;this.height=h;}getContext(){return {drawImage(){},getImageData(){return {data:new Uint8ClampedArray([20,80,40,255])};}};}async convertToBlob(){const data=Buffer.alloc(24);data.writeUInt32BE(this.width,16);data.writeUInt32BE(this.height,20);return new Blob([data]);}};
 globalThis.createImageBitmap=async()=>({width:2000,height:1700,close(){}});
 const id='testextension';
@@ -21,7 +21,7 @@ globalThis.chrome={
     if(!accepted)reject(Error('No listener'));
   })},
  action:{onClicked:{addListener:()=>{}}},
- storage:{local:{get:async()=>structuredClone(store),set:async v=>{store=structuredClone({...store,...v});}},session:{get:async()=>session,set:async v=>{session={...session,...v};},remove:async k=>{delete session[k];}}},
+ storage:{local:{get:async()=>structuredClone(store),set:async v=>{if(failNextStateWrite){failNextStateWrite=false;throw Error('暂存不可用');}store=structuredClone({...store,...v});}},session:{get:async()=>session,set:async v=>{session={...session,...v};},remove:async k=>{delete session[k];}}},
  windows:{update:async()=>{},create:async()=>{windowCount++;return {id:1,tabs:[{id:888}]};}},
  tabs:{onRemoved:{addListener:l=>removedListeners.push(l)},update:async(id,v)=>({...tabs.get(id),...v}),create:async({url,windowId})=>{actualRuns++;const tab={id:nextTab++,url,windowId,status:'complete'};tabs.set(tab.id,tab);return tab;},get:async id=>{if(!tabs.has(id))throw Error('tab gone');return tabs.get(id);},remove:async id=>tabs.delete(id)},
  scripting:{executeScript:async({target,func,args})=>{
@@ -59,6 +59,23 @@ test('real broker + runner lifecycle with simulated Chrome APIs',async t=>{
  });
  await t.test('duplicate request returns same batch without rerun',async()=>{
   const n=actualRuns;const r=await req('start',{requestId:'batch-one-1234567',text:'https://mp.weixin.qq.com/s/bad\nhttps://mp.weixin.qq.com/s/good'});assert.equal(r.batchId,batch);assert(r.duplicate);assert.equal(actualRuns,n);
+ });
+ await t.test('failed acceptance write releases the task slot and preserves retryable jobs',async()=>{
+  const text='https://mp.weixin.qq.com/s/write';
+  const previous=(await req('status')).state.batches.length;
+  failNextStateWrite=true;
+  const rejected=await req('start',{requestId:'failed-write-1234567',text});
+  assert.equal(rejected.ok,false);
+  let status=await req('status');
+  assert.equal(status.activeId,null);
+  assert.equal(status.state.batches.length,previous);
+  failNextStateWrite=true;
+  assert.equal((await req('retry',{batchId:batch,requestId:'retry-one-1234567'})).ok,false);
+  status=await req('status');
+  assert.equal(status.activeId,null);
+  assert.equal(status.state.batches[0].jobs[0].status,'failed');
+  assert.equal(status.state.batches[0].package.status,'needs-build');
+  assert.equal(status.state.batches[0].requests.includes('retry-one-1234567'),false);
  });
  await t.test('retry reuses retained verified page and preserves successes',async()=>{
   broken=false;const n=actualRuns;const r=await req('retry',{batchId:batch,requestId:'retry-one-1234567'});assert(r.ok,r.error);

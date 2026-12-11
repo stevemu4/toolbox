@@ -1,12 +1,106 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>网络测速 · 轻工具</title><meta name="description" content="一键测试当前连接的下载、上传和延迟，查看出口 IP 估计地区，与直连基准对比。记录仅保存在当前浏览器。">
-<link rel="stylesheet" href="/assets/network.css?v=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script defer src="/assets/analytics.js?v=1"></script></head><body><nav class="site-nav" aria-label="网站导航"><a class="brand" href="/"><span class="brand-mark" aria-hidden="true">✳</span> 轻工具 <span class="brand-en">TOOLBOX</span></a><a class="back" href="/">全部工具 ↗</a></nav><main>
-<header><div><div class="eyebrow">NETWORK / 01</div><h1>网络测速</h1><p>测当前连接的真实吞吐，先看出口，再比较线路。</p></div><span class="badge"><i class="dot"></i>按需测速 · 本地记录</span></header>
-<div class="controls"><input id="label" aria-label="节点备注" placeholder="节点备注，例如：日本 01 / 香港 / 未开 VPN" maxlength="60"><select id="mode" aria-label="测速模式"><option value="quick">快速 · 最多 56 MB</option><option value="standard">标准 · 最多 224 MB</option></select><button class="primary" id="start">开始测速</button><button id="stop" hidden>停止</button></div>
-<section class="route-panel" aria-label="连接路径与出口位置"><div class="route-title"><h2>这次测的是哪条连接？</h2><span class="route-state" id="route-state" role="status">连接路径未验证</span></div><div class="identity"><div><div class="label">测速服务看到的出口 IP</div><strong id="exit-ip">—</strong><small>来自同一测速域名的连接查询</small></div><div><div class="label">出口 IP 估计国家 / 地区</div><strong id="exit-region">—</strong><small>Cloudflare IP 定位；非节点物理地址</small></div><div><div class="label">测速服务器机房代码</div><strong id="server-colo">—</strong><small>这是测速服务的位置，不是 VPN 节点</small></div></div><p class="route-detail" id="route-detail">没有直连基准，不能判断是否经过 VPN。国家 / 地区只能帮助辨认出口，不能证明代理已启用。</p><div class="baseline"><div id="baseline-info">尚未保存直连基准。先关闭 VPN 测一次，再勾选并保存；之后连接 VPN 重测。</div><div class="baseline-actions"><label><input type="checkbox" id="baseline-confirm"> 我确认本次完整测试是在关闭 VPN / 代理后进行的</label><button class="quiet" id="save-baseline" disabled>将本次设为直连基准</button></div><div>更换 Wi-Fi、手机热点或运营商后，请重新建立基准。IP 改变也可能由网络变化引起。</div></div></section><section class="metrics"><div class="card"><div class="label"><span>↓</span>当前连接下载</div><div class="value"><b id="down">—</b><span class="unit">Mbps</span></div><div class="sub" id="down-sub">接收文件、视频的速度</div></div><div class="card"><div class="label"><span>↑</span>当前连接上传</div><div class="value"><b id="up">—</b><span class="unit">Mbps</span></div><div class="sub" id="up-sub">发送文件、备份的速度</div></div><div class="card"><div class="label"><span>↔</span>请求延迟</div><div class="value"><b id="ping">—</b><span class="unit">ms</span></div><div class="sub" id="ping-sub">HTTPS 往返延迟 · 越低越好</div></div></section>
-<section class="monitor"><div class="statusline"><strong id="status" role="status" aria-live="polite">准备好了，随时开始。</strong><small id="traffic">尚未消耗测速流量</small></div><svg viewBox="0 0 900 84" preserveAspectRatio="none" aria-label="当前阶段的平均速率曲线"><path class="axis" d="M0 24H900 M0 54H900 M0 83H900"/><path class="trace" id="trace" d=""/></svg><div class="progress"><div id="progress"></div></div><div class="meta" id="meta">测速服务：Cloudflare · 连接信息将在开始后显示</div></section>
-<p class="notice">测速会传输随机数据。分流模式请在 VPN 软件的连接记录中确认 <strong>speed.cloudflare.com</strong> 走代理。本工具不会仅凭速度、地区或 IP 变化宣称“VPN 已验证”。<br>快速模式通常约 15–35 秒。结果反映当前设备到测速服务的有效吞吐，慢速连接或超时会延长测试。</p>
-<div class="history-head"><h2>最近的线路表现</h2><button class="quiet" id="copy">复制记录</button></div><div class="table-wrap" id="history"></div><p id="copy-status" role="status"></p>
-<details><summary>如何看懂结果与位置</summary><p>国家 / 地区来自 Cloudflare 对出口 IP 的估计。地理数据库可能有误差，不能确定节点城市、服务器物理位置或 VPN 商家节点名称；商家名称可手动备注。机房代码属于 Cloudflare 测速服务器，不属于 VPN 节点。</p><p>测试前后查询同一测速域名的出口 IP；相同只说明两次观察一致，不能保证中间所有请求使用同一出口。与直连基准对比只提供线索，确认代理仍需查看 VPN 软件中该域名的连接记录。旧记录不会自动补标为已验证。</p><p>Mbps 是网络速率，除以 8 就是 MB/s。下载和上传分阶段，使用两个并发请求，以成功传输的总字节数除以整段耗时（含请求开销）。它是平均有效吞吐，不是线路峰值。请求延迟取预热后 5 次 HTTPS 请求的中位数，含服务处理时间，不等同于 ICMP Ping。</p><p>同一节点尽量使用同一种模式、同一测速机房作比较。关闭其他下载能减少干扰；切换节点后重新测试。最多保存 50 条完整结果；停止或失败不保存为完整结果。记录仅保存在当前浏览器；请用同一浏览器访问此网址。不同设备、浏览器和本地 HTML 版的记录不会自动同步，清理浏览器数据会删除记录。</p></details>
-<footer><span>轻工具 / 网络测速</span><span>手动连接 · 一键测量 · 随时停止</span><span><a href="/privacy/">匿名访问统计说明</a></span></footer>
-</main><script src="/assets/network.js?v=1" defer></script></body></html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>网络测速 · 轻工具</title>
+  <meta name="description" content="测量当前设备的下载、上传和请求延迟，记录不同线路的表现。">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/network.css">
+  <script defer src="/assets/analytics.js"></script>
+  <script defer src="/assets/network.js"></script>
+</head>
+<body>
+  <a class="skip" href="#measurement">跳到测速</a>
+  <nav class="site-nav" aria-label="网站导航">
+    <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">轻工具 <span class="brand-en">Toolbox</span></a>
+    <a class="back" href="/">← 工具目录</a>
+  </nav>
+  <main>
+    <header>
+      <h1>网络测速</h1>
+      <p>从这台设备测量下载、上传和延迟，比较不同线路在同一测速服务下的表现。</p>
+    </header>
+
+    <section class="workbench" aria-label="测速工作台" id="measurement">
+      <form class="settings panel" id="settings">
+        <h2>测速设置</h2>
+        <label for="mode">测试模式</label>
+        <select id="mode">
+          <option value="light">省流量 · 最多 8 MB</option>
+          <option value="quick" selected>快速 · 最多 56 MB</option>
+          <option value="standard">标准 · 最多 224 MB</option>
+        </select>
+        <p id="mode-help">下载最多 40 MB，上传最多 16 MB。</p>
+        <label for="label">线路备注 <small>选填</small></label>
+        <input id="label" placeholder="如：家中 Wi-Fi" maxlength="60" autocomplete="off">
+        <div class="action-row">
+          <button type="submit" class="primary" id="start">开始测速</button>
+          <button type="button" class="stop" id="stop" hidden>停止测速</button>
+        </div>
+      </form>
+
+      <div class="readout panel">
+        <div class="readout-head"><h2>实时读数</h2><span id="traffic">尚未消耗测速流量</span></div>
+        <div class="metrics">
+          <div class="metric"><span class="label">↓ 下载</span><strong id="down">—</strong><span class="unit">Mbps</span><small id="down-sub">平均接收速率</small></div>
+          <div class="metric"><span class="label">↑ 上传</span><strong id="up">—</strong><span class="unit">Mbps</span><small id="up-sub">平均发送速率</small></div>
+          <div class="metric"><span class="label">↔ 延迟</span><strong id="ping">—</strong><span class="unit">ms</span><small id="ping-sub">HTTPS 往返时间</small></div>
+        </div>
+        <div class="chart" aria-hidden="true">
+          <svg viewBox="0 0 900 84" preserveAspectRatio="none">
+            <path class="axis" d="M0 16H900 M0 48H900 M0 80H900"/>
+            <path class="trace" id="trace"/>
+          </svg>
+        </div>
+        <div class="statusline"><strong id="status" role="status">等待开始</strong><span id="progress-value">0%</span></div>
+        <progress id="progress" value="0" max="100" aria-label="测速进度"></progress>
+        <p id="meta">测速目标为 speed.cloudflare.com。</p>
+      </div>
+    </section>
+
+    <section class="history-section" aria-labelledby="history-title">
+      <div class="section-head">
+        <div><h2 id="history-title">测速记录</h2><p>最近 50 条完整结果保存在此浏览器。</p></div>
+        <button type="button" class="secondary" id="copy" disabled>复制记录</button>
+      </div>
+      <div id="comparison" class="compare panel" hidden>
+        <h3>比较两次测速</h3>
+        <div class="compare-controls">
+          <label>参照记录 <select id="reference"></select></label>
+          <span aria-hidden="true">→</span>
+          <label>对比记录 <select id="candidate"></select></label>
+        </div>
+        <div id="comparison-result" class="comparison-result" aria-live="polite"></div>
+        <p id="comparison-note"></p>
+      </div>
+      <div id="history"></div>
+      <p id="copy-status" role="status"></p>
+    </section>
+
+    <section class="route panel" aria-labelledby="route-title">
+      <div class="section-head"><h2 id="route-title">出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
+      <dl class="identity">
+        <div><dt>出口 IP</dt><dd id="exit-ip">—</dd></div>
+        <div><dt>出口估计地区</dt><dd id="exit-region">—</dd></div>
+        <div><dt>Cloudflare 机房</dt><dd id="server-colo">—</dd></div>
+      </dl>
+      <p id="route-detail">测试前后各查询一次出口。使用 VPN 时，可在客户端连接记录中核对测速域名。</p>
+      <details>
+        <summary>设置直连基准</summary>
+        <p id="baseline-info"></p>
+        <label class="confirm"><input type="checkbox" id="baseline-confirm" disabled>我确认本次完整测试时已关闭 VPN 或代理</label>
+        <button type="button" class="secondary" id="save-baseline" disabled>将本次设为基准</button>
+        <p id="baseline-status" role="status"></p>
+      </details>
+    </section>
+    <details class="help panel">
+      <summary>测速方法与结果说明</summary>
+      <p>延迟取预热后五次 HTTPS 往返时间的中位数，包含服务处理时间。下载和上传依次进行，每阶段用两个并发请求，以成功传输的字节数除以总耗时。Mbps 除以 8 即为 MB/s。</p>
+      <p>测速载荷受所选模式限制，协议开销另计。计量网络可选省流量模式。停止、超时或失败的测试不写入历史。比较时尽量保持模式、机房及其他网络活动一致。</p>
+      <p>出口地区来自 Cloudflare 的 IP 定位。测速机房是接收请求的数据中心。切换 Wi-Fi、热点或运营商也可能改变出口 IP，更换网络后应重新设置直连基准。</p>
+    </details>
+  </main>
+  <footer><span>轻工具 / 网络测速</span><a href="/privacy/">隐私说明</a></footer>
+</body>
+</html>

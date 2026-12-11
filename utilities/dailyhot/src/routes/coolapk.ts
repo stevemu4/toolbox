@@ -33,6 +33,7 @@ const getList = async (noCache: boolean) => {
   const result = await get<CoolapkResponse>({
     url,
     noCache,
+    cacheVariant: "public-daily-rank",
     headers: genHeaders(),
   });
   const list = result.data.data;

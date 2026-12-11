@@ -1,10 +1,54 @@
 import http from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { resolve, extname, sep } from 'node:path';
-import { makeAnalytics } from '../server/analytics.mjs';
 import { createHash } from 'node:crypto';
+import { makeAnalytics, instagramOrigin } from '../server/analytics.mjs';
+
+const root = resolve('public');
+const port = Number(process.env.PORT) || 8765;
 const adminHash = createHash('sha256').update('local-preview-only').digest('hex');
-const data=new Map();
-const store={async list({prefix,limit=Infinity}){return{blobs:[...data.keys()].filter(k=>k.startsWith(prefix)).sort().slice(0,limit).map(key=>({key}))}},async get(k){const v=data.get(k);return v===undefined?null:JSON.parse(v)},async set(k,v,{onlyIfNew}){if(onlyIfNew&&data.has(k))throw Object.assign(Error(),{code:'PRECONDITION_FAILED'});data.set(k,v)}};
-const api=makeAnalytics(store,{adminHash});const root=resolve('public');
-http.createServer(async(req,res)=>{try{const url=new URL(req.url,'http://'+req.headers.host);if(url.pathname.startsWith('/api/analytics/')){const request=new Request(url,{method:req.method,headers:req.headers,...(req.method==='POST'?{body:req,duplex:'half'}:{})});const response=await api(request);res.writeHead(response.status,Object.fromEntries(response.headers));res.end(Buffer.from(await response.arrayBuffer()));return;}const path=resolve(root,'.'+decodeURIComponent(url.pathname)+(url.pathname.endsWith('/')?'index.html':''));if(!path.startsWith(root+sep))throw Error();const body=await readFile(path);res.setHeader('Content-Type',({'.html':'text/html; charset=utf-8','.js':'text/javascript','.css':'text/css','.svg':'image/svg+xml'})[extname(path)]||'application/octet-stream');res.end(body);}catch{res.writeHead(404);res.end('Not found');}}).listen(Number(process.env.PORT)||3395,'127.0.0.1',()=>console.log('Local preview http://127.0.0.1:3395/stats/ (in-memory test data only)'));
+const data = new Map();
+const store = {
+  async list({ prefix, limit = Infinity }) {
+    const keys = [...data.keys()].filter(key => key.startsWith(prefix)).sort().slice(0, limit);
+    return { blobs: keys.map(key => ({ key })) };
+  },
+  async get(key) { return data.has(key) ? JSON.parse(data.get(key)) : null; },
+  async set(key, value, { onlyIfNew }) {
+    if (onlyIfNew && data.has(key)) throw Object.assign(Error(), { code: 'PRECONDITION_FAILED' });
+    data.set(key, value);
+  },
+};
+const api = makeAnalytics(store, { adminHash });
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.zip': 'application/zip' };
+const photoPort = Number(process.env.INSTAGRAM_PREVIEW_PORT);
+http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url, 'http://' + req.headers.host);
+    if (url.pathname.startsWith('/api/analytics/')) {
+      const request = new Request(url, { method: req.method, headers: req.headers, ...(req.method === 'POST' ? { body: req, duplex: 'half' } : {}) });
+      const response = await api(request);
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+      return;
+    }
+    let file = resolve(root, '.' + decodeURIComponent(url.pathname));
+    if (file !== root && !file.startsWith(root + sep)) throw Error();
+    if ((await stat(file)).isDirectory()) {
+      if (!url.pathname.endsWith('/')) {
+        res.writeHead(308, { Location: url.pathname + '/' + url.search });
+        return res.end();
+      }
+      file = resolve(file, 'index.html');
+    }
+    let body = await readFile(file);
+    if (photoPort > 0 && photoPort <= 65535 && file === resolve(root, 'instagram/index.html')) {
+      body = body.toString().replace(instagramOrigin, 'http://127.0.0.1:' + photoPort);
+    }
+    res.setHeader('Content-Type', mime[extname(file)] || 'application/octet-stream');
+    res.end(body);
+  } catch {
+    res.writeHead(404, { 'Content-Type': mime['.html'] });
+    res.end(await readFile(resolve(root, '404.html')));
+  }
+}).listen(port, '127.0.0.1', () => console.log('Local preview http://127.0.0.1:' + port + '/'));

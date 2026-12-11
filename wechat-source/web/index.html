@@ -1,12 +1,82 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><script defer src="/assets/analytics.js?v=2"></script><title>公众号推文存档 · 轻工具</title><link rel="stylesheet" href="style.css"></head><body><nav class="site-nav" aria-label="网站导航"><a class="brand" href="/">✳ 轻工具 <small>TOOLBOX</small></a><a href="/">全部工具 ↗</a></nav><main>
-<header><span class="tag">WECHAT / ARTICLE ARCHIVE</span><span class="local" id="connection">正在检测扩展…</span></header>
-<h1>好内容，一次存好。</h1><p class="intro">粘贴公众号文章链接，在你的 Chrome 中加载完整图文，按标题整理成一个 ZIP，准备好后由你下载。</p>
-<aside class="install-banner"><div><strong>首次使用，先安装 Chrome 扩展</strong><p>仅需安装一次。之后直接在这里粘贴链接；无需本地服务，截图保存在你的电脑。</p></div><a class="download-link" href="/downloads/wechat-archive-extension-2.4.0.zip" download>下载扩展 2.4 ↘</a><a href="#setup">安装步骤 ↓</a></aside><section class="card"><label class="label" for="links">文章链接 <small>每行一条，自动识别与去重</small></label><textarea id="links" placeholder="https://mp.weixin.qq.com/s/…" spellcheck="false"></textarea>
-<div class="options"><label><input type="checkbox" id="segments" checked> 同时保存分段图，方便 AI 阅读</label><label>图片等待 <select id="pace"><option value="450">标准</option><option value="900">较慢网络</option></select></label></div>
-<div class="options"><label>展开方式 <select id="interaction"><option value="auto">自动识别，遇到不确定交互时暂停</option><option value="review">每篇先让我手动展开（图片内有点击入口时选此项）</option></select></label></div>
-<p class="hint">“点击开启”如果画在图片里，可能无法自动识别。此类文章请选「每篇先让我手动展开」，点击后再继续截图。</p>
-<div class="actions"><button id="start" disabled>开始保存</button><button id="stop" class="secondary" disabled>停止任务</button><button id="retry" class="secondary" disabled>重试未完成 / 需检查</button><span id="count">识别到 0 篇</span></div>
-<p class="hint">可以刷新或关闭这个网页。采集期间请保持「推文采集运行页」与 Chrome 打开，不要让电脑睡眠。只有提示等待展开时才操作文章，点击后回到此页继续。</p></section>
-<section class="card results"><div class="result-head"><h2 id="summary">等待开始</h2><button id="downloads" class="text">查看 Chrome 下载</button></div><label for="batches">批次记录 </label><select id="batches"><option value="">暂无记录</option></select><progress id="progress" value="0" max="1"></progress><div id="archive" class="archive-box" aria-live="polite" hidden></div><ol id="jobs"></ol><p id="notice" role="status" aria-live="polite"></p></section>
-<details id="setup" open><summary>首次安装与使用说明</summary><ol><li>下载上方扩展压缩包并解压，将文件夹放在固定位置。每位使用者都需在自己的电脑安装一次；手机浏览器暂不支持。</li><li>Chrome 打开 chrome://extensions，开启开发者模式，点击「加载已解压的扩展程序」，选择刚下载并解压的「wechat-archive-extension-2.4.0」文件夹。</li><li>回到此页点击「重新检测」。扩展 ID 已固定，无需手动填写。</li><li>采集完成后点击「下载本批 ZIP」。每批只下载一个文件；下载成功后自动清理本机临时内容，取消或失败可重试。</li></ol><button class="secondary" id="reconnect">重新检测</button><p>每个 ZIP 内包含按文章分组的完整长图、分段 PNG、正文与来源 TXT 和任务结果 JSON。超长文章自动分段；图片缺失和动图、视频、交互内容会提示检查。逐屏截图后拼接，检测到大面积空白会停止并保留原文。升级扩展前请停止任务并关闭采集运行页，在扩展管理页重新加载后刷新本站。PNG 为 2 倍像素，无法提高原图本身清晰度。</p><p>微信验证由你在保留页面手动完成，再回到这里重试。验证不会自动绕过。</p><p>「在文件夹中显示」打开本机文件位置。文件暂存在当前浏览器扩展中，不上传服务器。刷新网页或重启 Chrome 后仍可下载待领取的 ZIP；下载完成后自动删除临时截图和 ZIP，只保留任务记录。最近 30 个已领取批次及所有待领取批次可查；已经下载到电脑的文件不受清理影响。</p></details>
-<footer>轻工具 · 推文存档 2.4 · 本机采集 · 无云端上传</footer></main><script type="module" src="app.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>公众号推文存档 · 轻工具</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <nav class="site-nav" aria-label="网站导航">
+    <a class="brand" href="https://tools.auspex-ai.cn/"><img src="/favicon.svg" height="32" width="32" alt="">轻工具 <small>Toolbox</small></a>
+    <a class="back" href="https://tools.auspex-ai.cn/#tools">← 全部工具</a>
+  </nav>
+  <main>
+    <header class="page-head">
+      <div>
+        <h1>公众号推文存档</h1>
+        <p>把微信文章保存为长图和正文，按批次下载一个 ZIP。</p>
+      </div>
+      <a href="#setup" id="connection" class="connection">正在检测扩展…</a>
+    </header>
+    <aside id="install" class="install">
+      <div><strong>首次使用需要桌面 Chrome 扩展</strong><p id="connection-help">在运行采集的电脑上安装一次，即可从这里开始存档。</p></div>
+      <a href="#setup">安装与连接 ↓</a>
+    </aside>
+    <div class="workspace">
+      <section class="card compose" aria-labelledby="create-title">
+        <header class="card-head"><h2 id="create-title">新建存档</h2><span class="subtle">每批最多 100 篇</span></header>
+        <label for="links">文章链接</label>
+        <textarea id="links" placeholder="粘贴公众号文章链接，可一次粘贴多行" spellcheck="false" aria-describedby="count input-help"></textarea>
+        <div class="input-meta"><span id="count" aria-live="polite">已识别 0 篇</span><button type="button" class="text" id="copy-links" disabled>复制有效链接</button></div>
+        <p class="hint" id="input-help">支持混合文字，自动识别并去重。</p>
+        <button id="append-handoff" type="button" class="secondary" hidden>将首页选中的文章加入草稿</button>
+        <details class="settings">
+          <summary>采集设置</summary>
+          <div class="field"><label for="interaction">文章展开</label><select id="interaction"><option value="auto">自动识别，必要时暂停</option><option value="review">每篇由我手动展开</option></select></div>
+          <p class="hint">图片里有「点击开启」等入口时，可选择手动展开。</p>
+          <div class="field"><label for="pace">图片等待时间</label><select id="pace"><option value="450">标准</option><option value="900">较慢网络</option></select></div>
+          <label class="checkbox"><input type="checkbox" id="segments" checked> 同时保存分段图</label>
+        </details>
+        <button id="start" type="button" class="primary" disabled>开始存档</button>
+        <p id="start-help" class="hint">正在检测连接…</p>
+        <p id="input-notice" role="status"></p>
+      </section>
+      <section class="card results" aria-labelledby="results-title">
+        <header class="card-head"><h2 id="results-title">批次与下载</h2><button id="downloads" type="button" class="text" disabled>Chrome 下载记录 ↗</button></header>
+        <div id="empty" class="empty"><strong>暂无批次记录</strong><p>连接扩展后，可以在这里查看任务进度和领取 ZIP。</p></div>
+        <button type="button" id="view-active" class="text" hidden>查看正在运行的批次 →</button>
+        <div id="batch-view" hidden>
+          <div class="field batch-picker"><label for="batches">选择批次</label><select id="batches"></select></div>
+          <p id="summary" class="summary"></p>
+          <progress id="progress" value="0" max="1" aria-label="已处理文章"></progress>
+          <p id="batch-status" class="hint"></p>
+          <div id="archive" class="archive-box" hidden></div>
+          <div class="actions batch-actions">
+            <button type="button" id="stop" class="secondary" hidden>停止此批次</button>
+            <button type="button" id="retry" class="secondary" hidden>重试待处理文章</button>
+          </div>
+          <div class="field jobs-filter"><label for="job-filter">文章明细</label><select id="job-filter"><option value="all">全部文章</option><option value="attention">待处理</option></select></div>
+          <ol id="jobs"></ol>
+          <p id="filter-empty" class="hint" hidden>本批没有待处理的文章。</p>
+        </div>
+        <p id="notice" role="status"></p>
+      </section>
+    </div>
+    <details id="setup">
+      <summary>扩展安装与使用说明</summary>
+      <ol>
+        <li><a href="/downloads/wechat-archive-extension-2.4.1.zip" download>下载 Chrome 扩展 2.4.1</a>，解压到固定文件夹。使用桌面版 Chrome 120 或更新版本。</li>
+        <li>在地址栏打开 <code>chrome://extensions</code>，开启开发者模式，点击「加载已解压的扩展程序」，选择含有 <code>manifest.json</code> 的文件夹。</li>
+        <li>在同一 Chrome 个人资料中回到本页，<button class="text" type="button" id="reconnect">重新检测连接</button>。</li>
+      </ol>
+      <p>采集期间保持 Chrome 与「推文采集运行页」打开，电脑保持唤醒。可以关闭本网页，回来后继续查看进度。遇到微信验证，请在保留的原文页手动完成后重试。</p>
+      <p>每个 ZIP 包含文章截图、正文与来源、任务结果。超长文章会分段，视频、动图和交互内容请核对静态截图。下载成功后清理暂存文件，取消或中断下载可重新领取。</p>
+      <p>升级时请等当前任务结束，关闭运行页，替换原扩展文件夹中的文件，在扩展管理页重新加载并刷新本站。</p>
+    </details>
+  </main>
+  <footer><span>轻工具 / 公众号推文存档</span><a href="https://tools.auspex-ai.cn/privacy/">隐私说明</a></footer>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

@@ -3,6 +3,7 @@ import { stringify, parse } from "flatted";
 import logger from "./logger.js";
 import NodeCache from "node-cache";
 import Redis from "ioredis";
+const maxLocalKeys = 100;
 // init NodeCache
 const cache = new NodeCache({
     // 缓存过期时间（ 秒 ）
@@ -11,8 +12,6 @@ const cache = new NodeCache({
     checkperiod: 600,
     // 克隆变量
     useClones: false,
-    // 最大键值对
-    maxKeys: 100,
 });
 // init Redis client
 const redis = new Redis({
@@ -91,6 +90,7 @@ export const getCache = async (key) => {
  */
 export const setCache = async (key, value, ttl = config.CACHE_TTL) => {
     // 尝试写入 Redis
+    await ensureRedisConnection();
     if (isRedisAvailable && !Buffer.isBuffer(value?.data)) {
         try {
             await redis.set(key, stringify(value), "EX", ttl);
@@ -100,6 +100,11 @@ export const setCache = async (key, value, ttl = config.CACHE_TTL) => {
         catch (error) {
             logger.error(`📦 [Redis] set error: ${error instanceof Error ? error.message : "Unknown error"}`);
         }
+    }
+    if (!cache.has(key) && cache.getStats().keys >= maxLocalKeys) {
+        const [oldest] = cache.keys();
+        if (oldest)
+            cache.del(oldest);
     }
     const success = cache.set(key, value, ttl);
     if (logger)

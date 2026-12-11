@@ -23,6 +23,7 @@ const getList = async (noCache) => {
     const result = await get({
         url,
         noCache,
+        cacheVariant: "public-desktop-home",
         headers: {
             "User-Agent": userAgent.toString(),
         },

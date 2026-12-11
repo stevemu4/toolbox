@@ -29,6 +29,7 @@
   "scripts": {
     "format": "prettier --write .",
     "lint": "eslint .",
+    "test": "npm run build && node --test tests/*.test.mjs",
     "dev": "cross-env NODE_ENV=development tsx watch --no-cache src/index.ts",
     "dev:cache": "cross-env NODE_ENV=development tsx watch src/index.ts",
     "build": "tsc --project tsconfig.json",

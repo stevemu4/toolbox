@@ -56,17 +56,19 @@ for (let index = 0; index < allRoutePath.length; index++) {
         // 是否采用缓存
         const noCache = c.req.query("cache") === "false";
         // 限制显示条目
-        const limit = c.req.query("limit");
+        const rawLimit = c.req.query("limit");
+        const limit = rawLimit === undefined ? undefined : Number(rawLimit);
+        if (rawLimit !== undefined && (!/^\d+$/.test(rawLimit) || !Number.isSafeInteger(limit))) {
+            return c.json({ code: 400, message: "limit must be a non-negative integer" }, 400);
+        }
         // 是否输出 RSS
         const rssEnabled = c.req.query("rss") === "true";
         // 获取路由路径
         const { handleRoute } = await import(`./routes/${router}.js`);
-        const listData = await handleRoute(c, noCache);
-        // 是否限制条目
-        if (limit && listData?.data?.length > parseInt(limit)) {
-            listData.total = parseInt(limit);
-            listData.data = listData.data.slice(0, parseInt(limit));
-        }
+        const fullList = await handleRoute(c, noCache);
+        const listData = limit !== undefined && fullList.data.length > limit
+            ? { ...fullList, total: limit, data: fullList.data.slice(0, limit) }
+            : fullList;
         // 是否输出 RSS
         if (rssEnabled || config.RSS_MODE) {
             const rss = getRSS(listData);

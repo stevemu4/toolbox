@@ -1,46 +1,493 @@
-
 'use strict';
-const $=id=>document.getElementById(id), API='https://speed.cloudflare.com', KEY='vpn-speed-history-v1';
-let history=[], active=null, transferred=0, graph=[], runTimer=null, persistence=true, baseline=null, latestRecord=null;
-const BASE_KEY="vpn-speed-baseline-v1";
-try{const b=JSON.parse(localStorage.getItem(BASE_KEY)||"null");if(b&&validIP(b.ip)&&Number.isFinite(Date.parse(b.date)))baseline=b}catch{}
-try{history=JSON.parse(localStorage.getItem(KEY)||'[]');if(!Array.isArray(history))history=[];history=history.filter(x=>x&&Number.isFinite(x.down)&&Number.isFinite(x.up)&&Number.isFinite(x.ping)).slice(0,50)}catch{history=[];persistence=false}
 
-function validIP(ip){if(typeof ip!=='string')return false;if(ip.includes(':')){try{return new URL('http://['+ip+']/').hostname.length>0}catch{return false}}return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip)&&ip.split('.').every(n=>Number(n)<=255)}
-function normalizedIP(ip){if(!validIP(ip))return '';try{return new URL(ip.includes(':')?'http://['+ip+']/':'http://'+ip+'/').hostname}catch{return ip.toLowerCase()}}
-function sameIP(a,b){return !!normalizedIP(a)&&normalizedIP(a)===normalizedIP(b)}
-function countryName(code){if(!code||code==='XX'||code==='未知')return '未知';if(code==='T1')return '匿名网络（无地区）';if(!/^[A-Z]{2}$/.test(code))return '未知';try{return new Intl.DisplayNames(['zh-CN'],{type:'region'}).of(code)+' ('+code+')'}catch{return code}}
-function classifyRoute(before,after,base){
- if(!before||!after||!validIP(before.ip)||!validIP(after.ip))return {code:'unverified',title:'连接路径未验证',detail:'未取得完整的测试前后出口信息；速度不能归属于已确认的 VPN 线路。'};
- if(!sameIP(before.ip,after.ip))return {code:'changed-during-test',title:'测试前后出口不同',detail:'本次测试跨越了不同出口，请保持连接不变后重测。结果不能归属于同一个节点。'};
- if(!base)return {code:'no-baseline',title:'无直连基准 · VPN 未确认',detail:'已记录出口位置，但尚无直连基准。关闭 VPN 测一次并保存基准，再连接 VPN 对比。'};
- if(before.ip.includes(':')!==base.ip.includes(':'))return {code:'ip-family-differs',title:'IP 协议不同 · 无法直接对比',detail:'基准与本次分别使用 IPv4 / IPv6，IP 不同不能说明代理状态；请结合 VPN 软件连接记录确认。'};
- if(sameIP(before.ip,base.ip))return {code:'same-as-baseline',title:'出口与直连基准相同 · VPN 未确认',detail:'未观察到出口改变，测速可能仍走直连。请检查测速域名的分流规则和 VPN 连接记录。'};
- return {code:'different-from-baseline',title:'出口与直连基准不同 · VPN 未确认',detail:'观察到出口改变。这是线路变化的线索；更换网络或运营商更换 IP 也会造成变化。请在 VPN 连接记录中核实测速域名走代理。'};
+const $ = id => document.getElementById(id);
+const API = 'https://speed.cloudflare.com';
+const KEY = 'vpn-speed-history-v1';
+const BASE_KEY = 'vpn-speed-baseline-v1';
+const modes = {
+  light: { name: '省流量', seconds: 4, down: 6e6, up: 2e6 },
+  quick: { name: '快速', seconds: 6, down: 40e6, up: 16e6 },
+  standard: { name: '标准', seconds: 12, down: 160e6, up: 64e6 },
+};
+let history = [];
+let baseline = null;
+let active = null;
+let latestRecord = null;
+let transferred = 0;
+let graph = [];
+let persistence = true;
+let unsavedRecords = [];
+
+function validIP(ip) {
+  if (typeof ip !== 'string') return false;
+  if (ip.includes(':')) {
+    if (!/^[\da-f:.]+$/i.test(ip)) return false;
+    try { return Boolean(new URL('http://[' + ip + ']/').hostname); } catch { return false; }
+  }
+  return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && ip.split('.').every(n => Number(n) <= 255);
 }
-async function readIdentity(){const r=await request('/cdn-cgi/trace?nonce='+crypto.randomUUID());const f=Object.fromEntries(new TextDecoder().decode(r.body).trim().split('\n').filter(s=>s.includes('=')).map(s=>{const i=s.indexOf('=');return[s.slice(0,i),s.slice(i+1)]}));return{ip:validIP(f.ip)?f.ip:'未知',region:f.loc||'未知',colo:f.colo||'未知',date:new Date().toISOString()}}
-function showIdentity(before,after){$('exit-ip').textContent=after&&!sameIP(before.ip,after.ip)?before.ip+' → '+after.ip:before.ip;$('exit-region').textContent=after&&before.region!==after.region?countryName(before.region)+' → '+countryName(after.region):countryName(before.region);$('server-colo').textContent=after&&before.colo!==after.colo?before.colo+' → '+after.colo:before.colo}
-function showRoute(route){$('route-state').textContent=route.title;$('route-detail').textContent=route.detail}
-function renderBaseline(){$('baseline-info').textContent=baseline?'直连基准（由你确认）：'+baseline.ip+' · '+countryName(baseline.region)+' · '+new Date(baseline.date).toLocaleString('zh-CN'):'尚未保存直连基准。先关闭 VPN 测一次，再勾选并保存；之后连接 VPN 重测。';$('save-baseline').disabled=!!active||!latestRecord||!latestRecord.endIdentity||!sameIP(latestRecord.ip,latestRecord.endIdentity.ip)||!$('baseline-confirm').checked}
-function saveBaseline(){if($('save-baseline').disabled)return;const b={ip:latestRecord.ip,region:latestRecord.region,date:latestRecord.date};try{localStorage.setItem(BASE_KEY,JSON.stringify(b));baseline=b;$('copy-status').textContent='直连基准已保存。现在连接 VPN，再测一次；历史结果保留当时的判断。';$('baseline-confirm').checked=false;renderBaseline()}catch{$('copy-status').textContent='基准未保存：本地存储不可用。'}}
 
-const fmt=n=>Number.isFinite(n)?n.toFixed(n>=100?0:1):'—';
-function render(){const host=$('history');host.replaceChildren();if(!history.length){const e=document.createElement('div');e.className='empty';e.textContent='第一条记录，从这次测速开始。';host.append(e);return}const table=document.createElement('table'),head=table.createTHead().insertRow();for(const s of ['时间 / 模式','节点备注（手填）','下载 Mbps','上传 Mbps','延迟 ms','出口国家 / 地区（估计）','出口 IP','连接判断','测速机房']){const th=document.createElement('th');th.textContent=s;head.append(th)}const body=table.createTBody();for(const h of history){const row=body.insertRow();for(const val of [new Date(h.date).toLocaleString('zh-CN',{month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit'})+' / '+(h.mode==='quick'?'快':'标准'),h.label||'未备注',fmt(h.down),fmt(h.up),fmt(h.ping),countryName(h.region),h.endIdentity&&!sameIP(h.ip,h.endIdentity.ip)?h.ip+' → '+h.endIdentity.ip:h.ip||'未知',h.route?.title||'旧记录 · 路径未验证',h.colo||'—'])row.insertCell().textContent=val}host.append(table)}
-function status(message,error=false){$('status').textContent=message;$('status').classList.toggle('error',error)}
-function progress(n){$('progress').style.width=Math.min(100,n)+'%'}
-function plot(n){graph.push(n);if(graph.length>90)graph.shift();const max=Math.max(1,...graph)*1.15;$('trace').setAttribute('d',graph.map((v,i)=>(i?'L':'M')+(i*900/Math.max(1,graph.length-1)).toFixed(1)+' '+(80-v/max*70).toFixed(1)).join(' '))}
-function traffic(n){transferred+=n;$('traffic').textContent='已传输约 '+(transferred/1e6).toFixed(1)+' MB'}
-function metric(kind,mbps){$(kind).textContent=fmt(mbps);$(kind+'-sub').textContent=fmt(mbps/8)+' MB/s · 平均有效吞吐'}
-async function request(path,options={}){if(!active)throw Error('测速已停止');const owner=active,controller=new AbortController(),abort=()=>controller.abort();owner.signal.addEventListener('abort',abort,{once:true});if(owner.signal.aborted)controller.abort();let timedOut=false;const timer=setTimeout(()=>{timedOut=true;controller.abort()},20000);try{const start=performance.now();const response=await fetch(API+path,{...options,cache:'no-store',credentials:'omit',signal:controller.signal});if(!response.ok)throw Error('测速服务返回 HTTP '+response.status);const body=await response.arrayBuffer();return{response,body,ms:performance.now()-start}}catch(e){if(timedOut)throw Error('请求超过 20 秒，请检查线路后重试');throw e}finally{clearTimeout(timer);owner.signal.removeEventListener('abort',abort)}}
-function randomData(n){const data=new Uint8Array(n);for(let i=0;i<n;i+=65536)crypto.getRandomValues(data.subarray(i,Math.min(i+65536,n)));return data}
-async function bandwidth(kind,seconds,cap){graph=[];$('trace').setAttribute('d','');const upload=kind==='up',start=performance.now();let allocated=0,completed=0,chunk=256000,finished=0;const update=()=>{const elapsed=(performance.now()-start)/1000;const speed=completed*8/Math.max(.001,elapsed)/1e6;if(completed){metric(kind,speed);plot(speed)}progress((upload?55:10)+Math.min(1,Math.max(elapsed/seconds,allocated/cap))*(upload?40:40))};
- const worker=async()=>{while(!active.signal.aborted&&(performance.now()-start)/1000<seconds&&allocated<cap){const bytes=Math.min(chunk,cap-allocated);allocated+=bytes;const payload=upload?randomData(bytes):undefined;const result=await request(upload?'/__up':'/__down?bytes='+bytes+'&nonce='+crypto.randomUUID(),upload?{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:payload}:{});if(upload){const accepted=Number(result.response.headers.get('cf-meta-upload-bytes'));if(accepted!==bytes)throw Error('服务端未确认完整上传，本次上传结果无效')}else if(result.body.byteLength!==bytes)throw Error('下载字节数不匹配，本次结果无效');completed+=bytes;traffic(bytes);finished++;chunk=Math.min(8000000,Math.max(256000,Math.round(bytes*1200/Math.max(1,result.ms))));update()}};
- const clock=setInterval(update,500);try{const workers=[worker(),worker()];await Promise.all(workers).catch(async e=>{active.abort();await Promise.allSettled(workers);throw e});if(!finished)throw Error('没有完成有效传输');const result=completed*8/((performance.now()-start)/1000)/1e6;metric(kind,result);return result}finally{clearInterval(clock)}}
-async function start(){if(active)return;active=new AbortController();const controller=active,mode=$('mode').value,label=$('label').value.trim(),quick=mode==='quick',testBaseline=baseline?{...baseline}:null;latestRecord=null;$('baseline-confirm').checked=false;$('baseline-confirm').disabled=true;renderBaseline();showRoute({title:'连接路径未验证',detail:'正在查询测速域名看到的出口；测试结束后再次查询，并与直连基准对比。'});for(const id of ['exit-ip','exit-region','server-colo'])$(id).textContent='—';$('start').disabled=true;$('stop').hidden=false;$('mode').disabled=true;$('label').disabled=true;transferred=0;graph=[];traffic(0);progress(0);$('trace').setAttribute('d','');$('copy-status').textContent='';for(const id of ['down','up','ping'])$(id).textContent='—';$('down-sub').textContent='等待测量';$('up-sub').textContent='等待测量';$('ping-sub').textContent='等待测量';$('meta').textContent='测速服务：Cloudflare · 正在获取连接信息';let colo='未知',ip='未知',region='未知';let outcome='failed';let expired=false;runTimer=setTimeout(()=>{expired=true;controller.abort()},90000);
- try{await window.toolboxAnalytics?.begin();if(controller.signal.aborted)throw new DOMException('测速已停止','AbortError');status('正在连接测速服务…');const before=await readIdentity();colo=before.colo;ip=before.ip;region=before.region;showIdentity(before,null);$('meta').textContent='测速目标：speed.cloudflare.com · 结果为当前连接的有效吞吐';status('01 / 03　测量请求延迟');await request('/__down?bytes=0&nonce='+crypto.randomUUID());const latencies=[];for(let i=0;i<5;i++){const r=await request('/__down?bytes=0&nonce='+crypto.randomUUID());latencies.push(r.ms);progress((i+1)*2)}const sorted=[...latencies].sort((a,b)=>a-b),ping=sorted[2],jitter=latencies.slice(1).reduce((s,x,i)=>s+Math.abs(x-latencies[i]),0)/4;$('ping').textContent=fmt(ping);$('ping-sub').textContent='相邻请求波动 '+fmt(jitter)+' ms';status('02 / 03　正在测下载速度');const down=await bandwidth('down',quick?6:12,quick?40e6:160e6);status('03 / 03　正在测上传速度');const up=await bandwidth('up',quick?6:12,quick?16e6:64e6);status('正在复核测试后的出口…');let after=null;try{after=await readIdentity()}catch(e){if(controller.signal.aborted)throw e}if(controller.signal.aborted)throw new DOMException('测速已停止','AbortError');const route=classifyRoute(before,after,testBaseline);showIdentity(before,after);showRoute(route);const record={date:new Date().toISOString(),mode,label,down,up,ping,jitter,colo,ip,region,bytes:transferred,endIdentity:after,route,baseline:testBaseline};latestRecord=record;history.unshift(record);history=history.slice(0,50);try{localStorage.setItem(KEY,JSON.stringify(history));persistence=true}catch{persistence=false}render();progress(100);outcome='complete';status(persistence?'测速完成，已记录当前连接速度；VPN 路径仍需核实。':'测速完成；本地存储不可用，请复制记录保存。',!persistence)}catch(e){if(controller.signal.aborted&&!expired)outcome='cancel';showRoute({title:'测试未完成 · 路径未验证',detail:'本次没有保存完整结果；位置只对应成功取得的出口查询。'});if(controller.signal.aborted&&!expired&&e.name==='AbortError')status('测速已停止，未保存完整结果。');else status(expired?'测速超过 90 秒，已停止。请检查线路后重试。':e.message==='测速已停止'?e.message:'未完成：'+(e.message||'网络连接失败'),true);$('meta').textContent+=' · 未完成的数值仅供参考；流量显示不含失败或中止的请求'}finally{clearTimeout(runTimer);window.toolboxAnalytics?.end(outcome);active=null;$('start').disabled=false;$('stop').hidden=true;$('mode').disabled=false;$('label').disabled=false;$('start').textContent='再测一次';$('baseline-confirm').disabled=false;renderBaseline()}}
-$('start').addEventListener('click',start);$('stop').addEventListener('click',()=>{if(active)active.abort()});
-$('copy').addEventListener('click',async()=>{if(!history.length){$('copy-status').textContent='还没有可复制的完整记录。';return}const text=['时间\t模式\t节点备注\t下载Mbps\t上传Mbps\t延迟ms\t测速机房\t开始出口IP\t结束出口IP\t出口国家地区估计\t连接判断\t基准IP\t基准日期',...history.map(h=>[h.date,h.mode,h.label,fmt(h.down),fmt(h.up),fmt(h.ping),h.colo,h.ip,h.endIdentity?.ip||'未复核',countryName(h.region),h.route?.title||'旧记录 · 路径未验证',h.baseline?.ip||'',h.baseline?.date||''].map(x=>String(x||'').replace(/[\t\r\n]/g,' ')).join('\t'))].join('\n');try{const field=document.createElement('textarea');field.value=text;field.style.position='fixed';field.style.opacity='0';document.body.append(field);field.select();const ok=document.execCommand('copy');field.remove();if(!ok)throw Error('copy');$('copy-status').textContent='已复制，可直接粘贴到 Excel 或备忘录。'}catch{$('copy-status').textContent='自动复制不可用，请选中表格后按 ⌘C。'}});
-$('baseline-confirm').addEventListener('change',renderBaseline);$('save-baseline').addEventListener('click',saveBaseline);
-renderBaseline();render();if(!persistence)$('copy-status').textContent='本地存储不可用，测试后请复制记录保存。';
+function normalizedIP(ip) {
+  if (!validIP(ip)) return '';
+  if (!ip.includes(':')) return ip.split('.').map(Number).join('.');
+  return new URL('http://[' + ip + ']/').hostname;
+}
 
-window.addEventListener('pagehide',()=>{if(active)active.abort()});
+function sameIP(a, b) { return validIP(a) && normalizedIP(a) === normalizedIP(b); }
+
+function countryName(code) {
+  if (code === 'T1') return '匿名网络（无地区）';
+  if (!code || code === 'XX' || !/^[A-Z]{2}$/.test(code)) return '未知';
+  try { return new Intl.DisplayNames(['zh-CN'], { type: 'region' }).of(code) + ' (' + code + ')'; }
+  catch { return code; }
+}
+
+function readHistory() {
+  const values = JSON.parse(localStorage.getItem(KEY) || '[]');
+  if (!Array.isArray(values)) return [];
+  return values.filter(row => row && ['down', 'up', 'ping'].every(key => Number.isFinite(row[key]) && row[key] >= 0)).slice(0, 50);
+}
+
+function readBaseline() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(BASE_KEY) || 'null');
+    return saved && validIP(saved.ip) && Number.isFinite(Date.parse(saved.date)) ? saved : null;
+  } catch { return null; }
+}
+
+function classifyRoute(before, after, base) {
+  if (!validIP(before?.ip) || !validIP(after?.ip)) {
+    return { code: 'unverified', title: '出口信息不完整', detail: '测速前后的出口信息未能完整取得，当前记录仅用于比较速度。' };
+  }
+  if (!sameIP(before.ip, after.ip)) {
+    return { code: 'changed-during-test', title: '测试前后出口不同', detail: '本次测试跨越了不同出口。保持连接不变后重测，才能比较同一线路。' };
+  }
+  if (!base) return { code: 'no-baseline', title: '尚无直连基准', detail: '本次测速前后的出口一致。关闭 VPN 测一次并保存基准，再连接 VPN 对比。' };
+  if (before.ip.includes(':') !== base.ip.includes(':')) {
+    return { code: 'ip-family-differs', title: 'IP 协议不同', detail: '基准与本次分别使用 IPv4 和 IPv6。请在 VPN 客户端核对测速域名的连接记录。' };
+  }
+  if (sameIP(before.ip, base.ip)) {
+    return { code: 'same-as-baseline', title: '出口与直连基准相同', detail: '测速可能仍走直连。请在 VPN 客户端检查该域名的分流规则与连接记录。' };
+  }
+  return { code: 'different-from-baseline', title: '出口与直连基准不同', detail: '更换网络或运营商分配新的 IP 也会改变出口。请在 VPN 连接记录中核实测速域名走代理。' };
+}
+
+function showRoute(route) {
+  $('route-state').textContent = route.title;
+  $('route-detail').textContent = route.detail;
+}
+
+function showIdentity(before, after) {
+  const first = before || after;
+  const last = after || before;
+  const range = (a, b) => a === b ? a : a + ' → ' + b;
+  $('exit-ip').textContent = first ? (sameIP(first.ip, last.ip) ? first.ip : range(first.ip, last.ip)) : '—';
+  $('exit-region').textContent = first ? range(countryName(first.region), countryName(last.region)) : '—';
+  $('server-colo').textContent = first ? range(first.colo, last.colo) : '—';
+}
+
+function renderBaseline() {
+  const canConfirm = !active && latestRecord && sameIP(latestRecord.ip, latestRecord.endIdentity?.ip);
+  $('baseline-info').textContent = baseline
+    ? '当前基准为 ' + baseline.ip + ' · ' + countryName(baseline.region) + ' · ' + new Date(baseline.date).toLocaleString('zh-CN')
+    : '请先关闭 VPN，完成一次测速并确认，然后保存直连基准。';
+  $('baseline-confirm').disabled = !canConfirm;
+  $('save-baseline').disabled = !canConfirm || !$('baseline-confirm').checked;
+}
+
+function saveBaseline() {
+  if ($('save-baseline').disabled) return;
+  const data = { ip: latestRecord.ip, region: latestRecord.region, date: latestRecord.date };
+  try {
+    localStorage.setItem(BASE_KEY, JSON.stringify(data));
+    baseline = data;
+    $('baseline-confirm').checked = false;
+    $('baseline-status').textContent = '已保存基准，下次测速时生效。';
+    renderBaseline();
+  } catch { $('baseline-status').textContent = '本地存储不可用，基准未保存。'; }
+}
+
+const fmt = n => Number.isFinite(n) ? n.toFixed(n >= 100 ? 0 : 1) : '—';
+function modeName(h) { return modes[h.mode]?.name || '未记录模式'; }
+function timeLabel(h) {
+  return Number.isFinite(Date.parse(h.date))
+    ? new Date(h.date).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    : '时间未知';
+}
+
+function node(tag, content, className) {
+  const el = document.createElement(tag);
+  if (content !== undefined) el.textContent = content;
+  if (className) el.className = className;
+  return el;
+}
+
+function historyEntry(h) {
+  const entry = node('details', undefined, 'history-entry panel');
+  const summary = node('summary');
+  const title = node('span', h.label || '未备注线路', 'history-name');
+  title.append(node('small', timeLabel(h) + ' · ' + modeName(h)));
+  summary.append(title);
+  for (const [label, value] of [['下载 Mbps', h.down], ['上传 Mbps', h.up], ['延迟 ms', h.ping]]) {
+    const cell = node('span', fmt(value), 'history-number');
+    cell.append(node('small', label));
+    summary.append(cell);
+  }
+  const fields = node('dl', undefined, 'history-detail');
+  for (const [label, value] of [
+    ['开始出口 IP', h.ip || '未知'], ['结束出口 IP', h.endIdentity?.ip || '未复核'],
+    ['出口估计地区', countryName(h.region)], ['测速机房', h.colo || '未知'],
+    ['请求波动', Number.isFinite(h.jitter) ? fmt(h.jitter) + ' ms' : '未记录'],
+    ['连接判断', h.route?.title || '旧记录 · 路径未验证'],
+  ]) {
+    const field = node('div');
+    field.append(node('dt', label), node('dd', value));
+    fields.append(field);
+  }
+  entry.append(summary, fields);
+  return entry;
+}
+
+function compareHistory() {
+  const base = history[Number($('reference').value)];
+  const other = history[Number($('candidate').value)];
+  const host = $('comparison-result');
+  host.replaceChildren();
+  $('comparison-note').textContent = '';
+  if (!base || !other) return;
+  if (base === other) {
+    host.textContent = '请选择两条不同的记录。';
+    return;
+  }
+  for (const [key, title, unit] of [['down', '下载', 'Mbps'], ['up', '上传', 'Mbps'], ['ping', '延迟', 'ms']]) {
+    const diff = Number((other[key] - base[key]).toFixed(1));
+    const cell = node('span', title);
+    cell.append(node('strong', (diff > 0 ? '+' : '') + diff + ' ' + unit));
+    host.append(cell);
+  }
+  const comparable = modes[base.mode] && base.mode === other.mode && base.colo && base.colo !== '未知' && base.colo === other.colo
+    && (!base.endIdentity?.colo || base.endIdentity.colo === base.colo) && (!other.endIdentity?.colo || other.endIdentity.colo === other.colo);
+  $('comparison-note').textContent = comparable
+    ? '显示对比记录减去参照记录的差值。延迟下降表示响应更快。'
+    : '差值为对比记录减去参照记录。测试模式或机房未能匹配，比较时请一并考虑。';
+}
+
+function render() {
+  const host = $('history');
+  host.replaceChildren();
+  $('copy').disabled = !history.length;
+  $('comparison').hidden = history.length < 2;
+  if (!history.length) {
+    host.append(node('div', '完成一次测速后，可在这里查看记录。积累两条即可比较。', 'empty'));
+    return;
+  }
+  for (const h of history) host.append(historyEntry(h));
+  if (history.length >= 2) {
+    for (const id of ['reference', 'candidate']) {
+      const select = $(id);
+      select.replaceChildren();
+      history.forEach((h, i) => {
+        const option = node('option', timeLabel(h) + ' · ' + (h.label || '未备注') + ' · ' + modeName(h));
+        option.value = String(i);
+        select.append(option);
+      });
+      select.value = id === 'reference' ? '1' : '0';
+    }
+    compareHistory();
+  }
+}
+
+function status(message, error = false) {
+  $('status').textContent = message;
+  $('status').classList.toggle('error', error);
+}
+
+function progress(n) {
+  const amount = Math.max(0, Math.min(100, Math.round(n)));
+  $('progress').value = amount;
+  $('progress-value').textContent = amount + '%';
+}
+
+function plot(speed) {
+  graph.push(speed);
+  if (graph.length > 90) graph.shift();
+  const max = Math.max(1, ...graph) * 1.15;
+  const points = graph.map((v, i) => (i ? 'L' : 'M') + (i * 900 / Math.max(1, graph.length - 1)).toFixed(1) + ' ' + (80 - v / max * 70).toFixed(1));
+  $('trace').setAttribute('d', points.join(' '));
+}
+
+function traffic(n) {
+  transferred += n;
+  $('traffic').textContent = '已完成 ' + (transferred / 1e6).toFixed(1) + ' MB';
+}
+
+function metric(kind, mbps) {
+  $(kind).textContent = fmt(mbps);
+  $(kind + '-sub').textContent = fmt(mbps / 8) + ' MB/s';
+}
+
+async function request(path, signal, options = {}) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  signal.addEventListener('abort', abort, { once: true });
+  if (signal.aborted) abort();
+  let timedOut = false;
+  const timeout = setTimeout(() => { timedOut = true; abort(); }, 20000);
+  try {
+    const start = performance.now();
+    const response = await fetch(API + path, { ...options, cache: 'no-store', credentials: 'omit', signal: controller.signal });
+    if (!response.ok) throw Error('测速服务返回 HTTP ' + response.status);
+    const body = await response.arrayBuffer();
+    return { response, body, ms: performance.now() - start };
+  } catch (e) {
+    if (timedOut) throw Error('请求超过 20 秒，请检查线路后重试');
+    throw e;
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener('abort', abort);
+  }
+}
+
+async function readIdentity(signal) {
+  try {
+    const result = await request('/cdn-cgi/trace?nonce=' + crypto.randomUUID(), signal);
+    const fields = new URLSearchParams(new TextDecoder().decode(result.body).trim().replace(/\r?\n/g, '&'));
+    return { ip: validIP(fields.get('ip')) ? fields.get('ip') : '未知', region: fields.get('loc') || '未知', colo: fields.get('colo') || '未知', date: new Date().toISOString() };
+  } catch (e) {
+    if (signal.aborted) throw e;
+    return null;
+  }
+}
+
+function randomData(n) {
+  const data = new Uint8Array(n);
+  for (let i = 0; i < n; i += 65536) crypto.getRandomValues(data.subarray(i, i + 65536));
+  return data;
+}
+
+async function bandwidth(kind, mode, ownerSignal) {
+  const upload = kind === 'up';
+  const cap = mode[kind];
+  const phase = new AbortController();
+  const abort = () => phase.abort();
+  ownerSignal.addEventListener('abort', abort, { once: true });
+  if (ownerSignal.aborted) abort();
+  graph = [];
+  $('trace').setAttribute('d', '');
+  const start = performance.now();
+  let allocated = 0, completed = 0, chunk = 256000;
+  const elapsed = () => Math.max(.001, (performance.now() - start) / 1000);
+  const average = () => completed * 8 / elapsed() / 1e6;
+  function update() {
+    if (completed) { metric(kind, average()); plot(average()); }
+    progress((upload ? 55 : 10) + Math.min(1, Math.max(elapsed() / mode.seconds, completed / cap)) * 40);
+  }
+  async function worker() {
+    while (!phase.signal.aborted && elapsed() < mode.seconds && allocated < cap) {
+      const bytes = Math.min(chunk, cap - allocated);
+      allocated += bytes;
+      const path = upload ? '/__up?bytes=' + bytes : '/__down?bytes=' + bytes + '&nonce=' + crypto.randomUUID();
+      const options = upload ? { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: randomData(bytes) } : {};
+      const result = await request(path, phase.signal, options);
+      if (upload && Number(result.response.headers.get('cf-meta-upload-bytes')) !== bytes) {
+        throw Error('服务端未确认完整上传，请重试');
+      }
+      if (!upload && result.body.byteLength !== bytes) throw Error('下载字节数不匹配，请重试');
+      completed += bytes;
+      traffic(bytes);
+      chunk = Math.min(8e6, Math.max(256000, Math.round(bytes * 1200 / Math.max(1, result.ms))));
+      update();
+    }
+  }
+  const clock = setInterval(update, 500);
+  const workers = [worker(), worker()];
+  try {
+    await Promise.all(workers);
+    if (ownerSignal.aborted) throw new DOMException('已停止', 'AbortError');
+    if (!completed) throw Error('没有完成有效传输');
+    const result = average();
+    metric(kind, result);
+    return result;
+  } catch (e) {
+    // Cancel sibling requests without marking the entire run as user-cancelled.
+    abort();
+    await Promise.allSettled(workers);
+    throw e;
+  } finally {
+    clearInterval(clock);
+    ownerSignal.removeEventListener('abort', abort);
+  }
+}
+
+function setRunning(running) {
+  $('start').disabled = running;
+  $('start').hidden = running;
+  $('stop').hidden = !running;
+  $('mode').disabled = running;
+  $('label').disabled = running;
+  renderBaseline();
+}
+
+async function remember(record) {
+  function write() {
+    try {
+      const current = readHistory();
+      history = [record, ...unsavedRecords, ...current].slice(0, 50);
+    } catch { history = [record, ...history].slice(0, 50); }
+    try {
+      localStorage.setItem(KEY, JSON.stringify(history));
+      persistence = true;
+      unsavedRecords = [];
+    } catch {
+      persistence = false;
+      unsavedRecords = [record, ...unsavedRecords].slice(0, 50);
+    }
+  }
+  // Serialize the read/append/write cycle for concurrent runs from the same origin.
+  if (globalThis.navigator?.locks) {
+    try { await navigator.locks.request(KEY, write); return; } catch { /* Storage may be restricted. */ }
+  }
+  write();
+}
+
+async function start() {
+  if (active) return;
+  const controller = new AbortController();
+  active = controller;
+  const signal = controller.signal;
+  const modeKey = $('mode').value;
+  const mode = modes[modeKey];
+  const label = $('label').value.trim();
+  const testBaseline = readBaseline();
+  let outcome = 'failed';
+  let expired = false;
+  const runTimer = setTimeout(() => { expired = true; controller.abort(); }, 90000);
+  latestRecord = null;
+  $('baseline-confirm').checked = false;
+  $('baseline-status').textContent = '';
+  const focusRunControls = document.activeElement === $('start');
+  setRunning(true);
+  if (focusRunControls) $('stop').focus();
+  showIdentity(null, null);
+  showRoute({ title: '正在查询出口', detail: '测速结束后将再查一次出口，与直连基准比较。' });
+  progress(0);
+  transferred = 0;
+  traffic(0);
+  $('trace').setAttribute('d', '');
+  $('copy-status').textContent = '';
+  for (const id of ['down', 'up', 'ping']) { $(id).textContent = '—'; $(id + '-sub').textContent = '等待测量'; }
+  $('meta').textContent = '测速目标为 speed.cloudflare.com。';
+  status('正在连接测速服务…');
+  try {
+    try { await window.toolboxAnalytics?.begin(); } catch { /* Measuring does not require analytics. */ }
+    if (signal.aborted) throw new DOMException('测速已停止', 'AbortError');
+    const before = await readIdentity(signal);
+    showIdentity(before, null);
+    status('1 / 3　测量请求延迟');
+    const latencyRequest = () => request('/__down?bytes=0&nonce=' + crypto.randomUUID(), signal);
+    await latencyRequest();
+    const latencies = [];
+    for (let i = 0; i < 5; i++) {
+      latencies.push((await latencyRequest()).ms);
+      progress((i + 1) * 2);
+    }
+    const ping = [...latencies].sort((a, b) => a - b)[2];
+    const jitter = latencies.slice(1).reduce((sum, x, i) => sum + Math.abs(x - latencies[i]), 0) / 4;
+    $('ping').textContent = fmt(ping);
+    $('ping-sub').textContent = '波动 ' + fmt(jitter) + ' ms';
+    status('2 / 3　正在测下载速度');
+    const down = await bandwidth('down', mode, signal);
+    status('3 / 3　正在测上传速度');
+    const up = await bandwidth('up', mode, signal);
+    status('正在复核出口…');
+    const after = await readIdentity(signal);
+    if (signal.aborted) throw new DOMException('测速已停止', 'AbortError');
+    const route = classifyRoute(before, after, testBaseline);
+    showRoute(route);
+    showIdentity(before, after);
+    const record = {
+      date: new Date().toISOString(), mode: modeKey, label, down, up, ping, jitter,
+      colo: before?.colo || '未知', ip: before?.ip || '未知', region: before?.region || '未知',
+      bytes: transferred, endIdentity: after, route, baseline: testBaseline,
+    };
+    latestRecord = record;
+    await remember(record);
+    render();
+    progress(100);
+    outcome = 'complete';
+    status(persistence ? '测速完成，已保存到本机' : '测速完成，请复制记录保存');
+    $('meta').textContent = persistence ? '记录已加入下方测速记录。' : '本地存储不可用，关闭页面前请复制记录。';
+  } catch (e) {
+    if (signal.aborted && !expired) outcome = 'cancel';
+    showRoute({ title: '本次测试未完成', detail: '已取得的出口信息仅对应查询当时的连接。' });
+    if (outcome === 'cancel') status('测速已停止，未保存完整结果。');
+    else status(expired ? '测速超过 90 秒，请检查线路后重试。' : '测速未完成：' + (e.message || '请检查网络连接'), true);
+    $('meta').textContent = '当前数据为部分测量，未计入历史。已完成流量不含失败或中止的请求。';
+  } finally {
+    clearTimeout(runTimer);
+    active = null;
+    const returnFocus = document.activeElement === $('stop');
+    setRunning(false);
+    if (returnFocus) $('start').focus();
+    $('start').textContent = '再测一次';
+    try { window.toolboxAnalytics?.end(outcome); } catch { /* Keep controls available. */ }
+  }
+}
+
+function exportCell(value) {
+  const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');
+  return /^\s*[=+@-]/.test(text) ? "'" + text : text;
+}
+
+async function copyHistory() {
+  const rows = history.map(h => [
+    h.date, h.mode, h.label, fmt(h.down), fmt(h.up), fmt(h.ping), h.colo, h.ip,
+    h.endIdentity?.ip || '未复核', countryName(h.region), h.route?.title || '旧记录 · 路径未验证',
+    h.baseline?.ip || '', h.baseline?.date || '',
+  ].map(exportCell).join('\t'));
+  const text = ['时间\t模式\t节点备注\t下载Mbps\t上传Mbps\t延迟ms\t测速机房\t开始出口IP\t结束出口IP\t出口国家地区估计\t连接判断\t基准IP\t基准日期', ...rows].join('\n');
+  try {
+    if (!navigator.clipboard?.writeText) throw Error('clipboard');
+    await navigator.clipboard.writeText(text);
+  } catch {
+    const field = node('textarea');
+    field.value = text;
+    field.style.position = 'fixed';
+    field.style.opacity = '0';
+    document.body.append(field);
+    try {
+      field.select();
+      if (!document.execCommand('copy')) throw Error('copy');
+    } catch {
+      $('copy-status').textContent = '当前浏览器禁止自动复制，可展开记录后选中内容复制。';
+      return;
+    } finally { field.remove(); $('copy').focus(); }
+  }
+  $('copy-status').textContent = '已复制 ' + history.length + ' 条记录，可粘贴到表格或备忘录。';
+}
+
+function showMode() {
+  const mode = modes[$('mode').value];
+  $('mode-help').textContent = '下载最多 ' + mode.down / 1e6 + ' MB，上传最多 ' + mode.up / 1e6 + ' MB。';
+}
+
+$('settings').addEventListener('submit', event => { event.preventDefault(); start(); });
+$('stop').addEventListener('click', () => active?.abort());
+$('mode').addEventListener('change', showMode);
+$('copy').addEventListener('click', copyHistory);
+$('baseline-confirm').addEventListener('change', renderBaseline);
+$('save-baseline').addEventListener('click', saveBaseline);
+for (const id of ['reference', 'candidate']) $(id).addEventListener('change', compareHistory);
+window.addEventListener('pagehide', () => active?.abort());
+window.addEventListener('storage', e => {
+  if (e.key === BASE_KEY || e.key === null) { baseline = readBaseline(); renderBaseline(); }
+  if (e.key === KEY || e.key === null) {
+    try { history = [...unsavedRecords, ...readHistory()].slice(0, 50); render(); } catch { /* Keep this tab usable. */ }
+  }
+});
+try { history = readHistory(); } catch { persistence = false; }
+baseline = readBaseline();
+renderBaseline();
+showMode();
+render();
+if (!persistence) $('copy-status').textContent = '本地历史暂不可用，测速后可复制记录保存。';

@@ -41,6 +41,7 @@ const getList = async (noCache: boolean) => {
   const result = await get<string>({
     url,
     noCache,
+    cacheVariant: "public-desktop-home",
     headers: {
       "User-Agent": userAgent.toString(),
     },

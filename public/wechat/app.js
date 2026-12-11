@@ -1,91 +1,314 @@
 import {EXTENSION_ID} from './config.js';
-import {parseLinks} from './core.js';
-const $=id=>document.getElementById(id);
-const storage={getItem:key=>localStorage.getItem('wechat-archive:'+key),setItem:(key,value)=>localStorage.setItem('wechat-archive:'+key,value),removeItem:key=>localStorage.removeItem('wechat-archive:'+key)};
-let extensionVersion='',connected=false,busy=false,activeId=null,batches=[],selected=storage.getItem('selected')||'',polling=false;
-$('links').value=storage.getItem('links')||'';
-$('interaction').value=storage.getItem('interaction')==='review'?'review':'auto';
-function send(type,data={}){
-  return new Promise((resolve,reject)=>{
-    if(!globalThis.chrome?.runtime?.sendMessage)return reject(Error('请使用已安装扩展的 Chrome 打开此网页'));
-    const timer=setTimeout(()=>reject(Error('连接超时；任务可能已接收，请重新检测进度，不必重复创建')),20000);
-    try{chrome.runtime.sendMessage(EXTENSION_ID,{protocol:2,type,...data},r=>{
-      clearTimeout(timer);const e=chrome.runtime.lastError;
-      if(e)return reject(Error('扩展未连接：请确认扩展已安装、已启用，并在同一个 Chrome 个人资料中打开网页'));
-      if(!r?.ok)return reject(Error(r?.error||'扩展未返回结果'));resolve(r);
-    });}catch(e){clearTimeout(timer);reject(e);}
+import {draftStorage, inspectDraft, needsAttention, needsRetry, readHandoff} from './workspace.js';
+
+const byId = id => document.getElementById(id);
+const storage = draftStorage(() => window.localStorage);
+const dateFormat = new Intl.DateTimeFormat('zh-CN', {dateStyle: 'short', timeStyle: 'short'});
+const draftInput = byId('links');
+draftInput.value = storage.get('links') || '';
+byId('interaction').value = storage.get('interaction') === 'review' ? 'review' : 'auto';
+byId('pace').value = storage.get('pace') === '900' ? '900' : '450';
+byId('segments').checked = storage.get('segments') !== 'false';
+
+let handoff = readHandoff(location, history);
+if (handoff && !draftInput.value.trim()) {
+  draftInput.value = handoff;
+  storage.set('links', handoff);
+  handoff = '';
+}
+let draft = inspectDraft(draftInput.value);
+if (draft.links.includes(handoff)) handoff = '';
+let batches = [];
+let selected = storage.get('selected') || '';
+let activeId = null;
+let connection = 'checking';
+let version = '';
+let connectionError = '';
+let busy = false;
+let refreshing;
+let previousBatchView = '';
+let previousOptions = '';
+const selectedBatch = () => batches.find(batch => batch.id === selected);
+
+function node(tag, content, className) {
+  const element = document.createElement(tag);
+  element.textContent = content;
+  if (className) element.className = className;
+  return element;
+}
+
+function request(type, data = {}) {
+  return new Promise((resolve, reject) => {
+    if (!globalThis.chrome?.runtime?.sendMessage) {
+      reject(Error('请在电脑上使用安装了扩展的 Chrome。也可以先复制链接，在电脑上继续。'));
+      return;
+    }
+    const timer = setTimeout(() => reject(Error('扩展连接超时。请重新检测批次进度后再试。')), 20000);
+    try {
+      chrome.runtime.sendMessage(EXTENSION_ID, {protocol: 2, type, ...data}, response => {
+        clearTimeout(timer);
+        if (chrome.runtime.lastError) reject(Error('请确认扩展已启用，并使用安装扩展的 Chrome 个人资料。'));
+        else if (!response?.ok) reject(Error(response?.error || '扩展未返回结果，请重新检测。'));
+        else resolve(response);
+      });
+    } catch (error) {
+      clearTimeout(timer);
+      reject(error);
+    }
   });
 }
-function node(tag,text,cls){const e=document.createElement(tag);e.textContent=text;if(cls)e.className=cls;return e;}
-function render(){
-  $('connection').textContent=connected?`● 扩展 ${extensionVersion} 已连接 · 本机暂存`:'○ 扩展未连接';
-  $('count').textContent=`识别到 ${parseLinks($('links').value).length} 篇文章`;
-  const b=batches.find(b=>b.id===selected)||batches[0];if(b)selected=b.id;
-  $('batches').replaceChildren(...batches.map(b=>{const o=node('option',`${new Date(b.createdAt).toLocaleString()} · ${b.jobs.length} 篇`);o.value=b.id;return o;}));$('batches').value=selected;
-  $('start').disabled=!connected||busy||!!activeId||!parseLinks($('links').value).length;
-  $('downloads').disabled=!connected||busy;
-  $('stop').disabled=!connected||busy||!activeId;
-  $('retry').disabled=!connected||busy||!!activeId||!b?.jobs.some(j=>['failed','stopped','warning'].includes(j.status))||b?.archiveMode!=='zip'||['downloading','downloaded','cleanup-pending'].includes(b?.package?.status);
-  const jobs=b?.jobs||[];const complete=jobs.filter(j=>['done','warning','failed','stopped'].includes(j.status)).length;
-  $('progress').max=Math.max(1,jobs.length);$('progress').value=complete;
-  $('summary').textContent=b?`${activeId===b.id?(jobs.some(j=>j.status==='waiting')?'等待你展开文章':'处理中'):'处理记录'} · 已生成 ${jobs.filter(j=>j.status==='done').length} · 需检查 ${jobs.filter(j=>j.status==='warning').length} · 失败 ${jobs.filter(j=>j.status==='failed').length} · ${complete}/${jobs.length}`:'等待开始';
-  const box=$('archive');box.replaceChildren();
-  if(b?.archiveMode==='zip'){
-    const pkg=b.package||{},labels={collecting:'正在收集本批内容',building:'正在打包 ZIP…',ready:'ZIP 已准备好',downloading:'正在下载 ZIP…',downloaded:'ZIP 已下载 · 临时内容已清理','cleanup-pending':'ZIP 已下载 · 临时内容待清理','needs-build':'临时内容已保留，可重新打包'};
-    box.hidden=false;box.append(node('strong',labels[pkg.status]||'准备 ZIP'));
-    if(pkg.bytes)box.append(node('p',`${pkg.count} 个文件 · ${pkg.bytes<1048576?Math.max(1,Math.round(pkg.bytes/1024))+' KB':(pkg.bytes/1024/1024).toFixed(1)+' MB'}`,'hint'));
-    if(['ready','downloading'].includes(pkg.status)){
-      const button=node('button',pkg.status==='downloading'?'下载中…':'下载本批 ZIP');button.disabled=!connected||busy||!!activeId||pkg.status==='downloading';button.onclick=()=>act('downloadZip',{batchId:b.id});box.append(button);
+
+function updateControls() {
+  const connected = connection === 'connected';
+  const batch = selectedBatch();
+  byId('connection').textContent = connected ? '扩展 ' + version + ' 已连接' :
+    connection === 'checking' ? '正在检测扩展…' : '扩展未连接';
+  byId('connection').dataset.state = connection;
+  byId('install').hidden = connected;
+  byId('connection-help').textContent = connectionError || '在运行采集的电脑上安装一次，即可从这里开始存档。';
+  byId('reconnect').disabled = !!refreshing || busy;
+  byId('count').textContent = '已识别 ' + draft.links.length + ' 篇';
+  byId('input-help').textContent = draft.error || '支持混合文字，自动识别并去重。';
+  draftInput.setAttribute('aria-invalid', String(Boolean(draft.error)));
+  byId('copy-links').disabled = !draft.links.length;
+  byId('append-handoff').hidden = !handoff;
+  byId('start').disabled = !connected || busy || !!activeId || !!draft.error || !draft.links.length;
+  byId('start-help').textContent = !connected ? '请连接桌面 Chrome 扩展后开始存档。' :
+    activeId ? '已有批次正在运行，结束后可开始下一批。' : '采集期间请保持 Chrome 与推文采集运行页打开。';
+  byId('downloads').disabled = !connected || busy;
+  byId('view-active').hidden = !activeId || activeId === selected;
+  byId('stop').hidden = !batch || activeId !== selected;
+  byId('stop').disabled = !connected || busy || batch?.status === 'stopping';
+  const canRetry = batch?.archiveMode === 'zip' && batch.jobs.some(needsRetry) &&
+    !['downloaded','downloading','cleanup-pending'].includes(batch.package?.status);
+  byId('retry').hidden = !canRetry || activeId === selected;
+  byId('retry').disabled = !connected || busy || !!activeId;
+}
+
+function archiveView(batch) {
+  const box = byId('archive');
+  box.hidden = batch.archiveMode !== 'zip';
+  box.replaceChildren();
+  if (box.hidden) return;
+  const pkg = batch.package || {};
+  const labels = {
+    collecting: '正在收集本批内容', building: '正在打包 ZIP…', ready: 'ZIP 已就绪',
+    downloading: '正在下载 ZIP…', downloaded: 'ZIP 已下载', 'cleanup-pending': 'ZIP 已下载，等待清理暂存文件',
+    'needs-build': '暂存文件等待打包'
+  };
+  box.append(node('strong', labels[pkg.status] || '正在准备 ZIP'));
+  if (pkg.bytes) {
+    const size = pkg.bytes < 1048576 ? Math.max(1, Math.round(pkg.bytes / 1024)) + ' KB' :
+      (pkg.bytes / 1048576).toFixed(1) + ' MB';
+    box.append(node('p', pkg.count + ' 个文件 · ' + size, 'hint'));
+  }
+  function button(label, type, extra = {}) {
+    const btn = node('button', label, type === 'show' ? 'secondary' : 'primary');
+    btn.disabled = busy || connection !== 'connected' || (type !== 'show' && activeId === batch.id);
+    btn.onclick = () => act(type, {batchId: batch.id, ...extra});
+    box.append(btn);
+  }
+  if (pkg.status === 'ready') button('下载本批 ZIP', 'downloadZip');
+  if (pkg.status === 'needs-build') button('重新打包 ZIP', 'buildZip');
+  if (pkg.receipt) button('在文件夹中显示 ZIP', 'show', {downloadId: pkg.receipt.id});
+  if (pkg.error) box.append(node('p', pkg.error, 'warn'));
+}
+
+function jobRow(job, batch, expanded) {
+  const item = node('li', '');
+  item.append(node('div', job.title || job.url, 'job-title'), node('div', job.message, 'job-state ' +
+    (job.status === 'failed' ? 'error' : needsAttention(job) ? 'warn' : '')));
+  if (job.status === 'waiting' && job.interaction?.token) {
+    const controls = node('div', '', 'actions');
+    for (const [label, type] of [['打开待展开的原文','focusArticle'], ['已展开，继续截图','resume']]) {
+      const btn = node('button', label, type === 'resume' ? 'primary' : 'secondary');
+      btn.disabled = busy || connection !== 'connected' || activeId !== batch.id;
+      btn.onclick = () => act(type, {batchId: batch.id, token: job.interaction.token});
+      controls.append(btn);
     }
-    if(pkg.status==='needs-build'){
-      const button=node('button','重新打包 ZIP');button.disabled=!connected||busy||!!activeId;button.onclick=()=>act('buildZip',{batchId:b.id});box.append(button);
+    item.append(controls);
+  } else {
+    const link = node('a', '打开原文 ↗');
+    link.href = job.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    item.append(link);
+  }
+  if (job.imageCheck) {
+    const info = job.imageCheck;
+    item.append(node('p', '普通图片 ' + info.total + ' 张 · 背景 / SVG ' +
+      (info.decorativeTotal ?? '旧版未检查') + ' · 缺失 ' + ((info.missing || 0) + (info.decorativeMissing || 0)), 'hint'));
+  }
+  if (job.files?.length) {
+    const details = node('details', '');
+    details.dataset.url = job.url;
+    details.open = expanded.has(job.url);
+    details.append(node('summary', '查看 ' + job.files.length + ' 个文件（含重试记录）'));
+    for (const file of job.files) {
+      const row = node('p', file.filename.split(/[/\\]/).pop() +
+        (file.width ? ' · ' + file.width + ' × ' + file.height + ' ' : ' '));
+      if (Number.isInteger(file.id)) {
+        const show = node('button', '在文件夹中显示', 'text');
+        show.disabled = busy || connection !== 'connected';
+        show.onclick = () => act('show', {batchId: batch.id, downloadId: file.id});
+        row.append(show);
+      }
+      details.append(row);
     }
-    if(pkg.receipt){const button=node('button','在文件夹中显示 ZIP','secondary');button.disabled=!connected||busy;button.onclick=()=>act('show',{batchId:b.id,downloadId:pkg.receipt.id});box.append(button);}
-    if(pkg.error)box.append(node('p',pkg.error,'warn'));
-    box.append(node('p',pkg.status==='downloaded'?'文件已保存到你的电脑。本批临时截图和 ZIP 已清理，需要再次生成请重新采集。':'文件仅暂存在当前 Chrome 中。下载成功后自动清理；取消或失败会保留，供你重试。','hint'));
-  }else{box.hidden=true;}
-  const expanded=new Set([...$('jobs').querySelectorAll('details[open]')].map(d=>d.dataset.url));
-  $('jobs').replaceChildren(...jobs.map(j=>{
-    const li=node('li','');li.append(node('div',j.title||j.url,'job-title'),node('div',j.message,'job-state '+(j.status==='failed'?'error':j.status==='warning'?'warn':'')));
-    const link=node('a','打开原文');link.href=j.url;link.target='_blank';link.rel='noopener';li.append(link);
-    if(j.status==='waiting'){
-      link.remove();const actions=node('div','','actions');
-      const focus=node('button','去原文章点开','secondary'),resume=node('button','已展开，继续截图');
-      for(const button of [focus,resume])button.disabled=busy||!connected;
-      focus.onclick=()=>act('focusArticle',{batchId:b.id,token:j.interaction.token});
-      resume.onclick=()=>act('resume',{batchId:b.id,token:j.interaction.token});
-      actions.append(focus,resume);li.append(actions);
+    item.append(details);
+  }
+  return item;
+}
+
+function render() {
+  updateControls();
+  const batch = selectedBatch();
+  byId('empty').hidden = Boolean(batch);
+  byId('batch-view').hidden = !batch;
+  const options = batches.map(b => [b.id, b.createdAt, b.jobs.length, b.id === activeId]);
+  const optionKey = JSON.stringify(options);
+  if (previousOptions !== optionKey) {
+    previousOptions = optionKey;
+    byId('batches').replaceChildren(...options.map(([id, date, count, running]) => {
+      const timestamp = new Date(date);
+      const option = node('option', (running ? '运行中 · ' : '') +
+        (Number.isNaN(timestamp.getTime()) ? '历史记录' : dateFormat.format(timestamp)) + ' · ' + count + ' 篇');
+      option.value = id;
+      return option;
+    }));
+  }
+  byId('batches').value = selected;
+  const filter = byId('job-filter').value;
+  const key = JSON.stringify([batch, activeId, connection, busy, filter]);
+  if (key === previousBatchView) return;
+  previousBatchView = key;
+  if (!batch) return;
+  const jobs = batch.jobs;
+  const done = jobs.filter(j => j.status === 'done').length;
+  const finished = done + jobs.filter(needsRetry).length;
+  const phase = activeId === batch.id ?
+    (jobs.some(j => j.status === 'waiting') ? '等待手动展开' : '正在处理') :
+    ({stopped: '已停止', interrupted: '采集中断', complete: '处理结束'}[batch.status] || '历史批次');
+  byId('summary').textContent = phase + ' · 已处理 ' + finished + ' / ' + jobs.length + ' 篇';
+  byId('progress').max = Math.max(1, jobs.length);
+  byId('progress').value = finished;
+  byId('batch-status').textContent = '已完成 ' + done + ' · 需检查 ' + jobs.filter(j => j.status === 'warning').length +
+    ' · 失败 ' + jobs.filter(j => j.status === 'failed').length + ' · 已停止 ' + jobs.filter(j => j.status === 'stopped').length;
+  if (connection !== 'connected') byId('batch-status').textContent += ' · 当前显示上次连接时的进度';
+  archiveView(batch);
+  const list = byId('jobs');
+  const expanded = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.url));
+  const visible = filter === 'attention' ? jobs.filter(needsAttention) : jobs;
+  list.replaceChildren(...visible.map(job => jobRow(job, batch, expanded)));
+  byId('filter-empty').hidden = filter !== 'attention' || visible.length > 0;
+}
+
+function selectBatch(id) {
+  if (id !== selected) byId('job-filter').value = 'all';
+  selected = id;
+  storage.set('selected', id);
+}
+
+function refresh() {
+  if (refreshing) return refreshing;
+  refreshing = (async () => {
+    try {
+      const ping = await request('ping');
+      const [major, minor] = String(ping.version).split('.').map(Number);
+      if (!(major > 2 || (major === 2 && minor >= 4))) throw Error('请升级到 2.4 或更新版本，再重新检测连接。');
+      const status = await request('status');
+      batches = status.state.batches;
+      activeId = status.activeId;
+      if (!selectedBatch()) selectBatch(activeId || batches[0]?.id || '');
+      version = ping.version;
+      connection = 'connected';
+      connectionError = '';
+    } catch (error) {
+      connection = 'disconnected';
+      connectionError = error.message;
+    } finally {
+      refreshing = null;
+      render();
     }
-    if(j.imageCheck)li.append(node('p',`普通图片 ${j.imageCheck.total} 张 · 背景 / SVG 资源 ${j.imageCheck.decorativeTotal??'旧版未检查'} · 未完整加载 ${j.imageCheck.missing+(j.imageCheck.decorativeMissing||0)} 张`,'hint'));
-    if(j.files?.length){const details=node('details','');details.dataset.url=j.url;details.open=expanded.has(j.url);details.append(node('summary',`${b.archiveMode==='zip'?'已生成':'已完成下载'} ${j.files.length} 个文件（含重试历史）`));for(const f of j.files){const row=node('p','');row.append(node('span',f.filename.split(/[/\\]/).pop()+(f.width?` · ${f.width} × ${f.height}`:'')+' '));if(Number.isInteger(f.id)){const button=node('button','在文件夹中显示','text');button.onclick=()=>act('show',{batchId:b.id,downloadId:f.id});row.append(button);}details.append(row);}li.append(details);}
-    return li;
-  }));
-  if(b)$('batch-status')?.remove();
-  if(b){const p=node('p',`${b.message} · 批次 ${b.id}`,'hint');p.id='batch-status';$('jobs').after(p);}
-  storage.setItem('selected',selected);
+  })();
+  return refreshing;
 }
-async function refresh(){
-  if(polling)return;polling=true;
-  try{const ping=await send('ping');if(Number(ping.version?.split('.')[0])<2 || (Number(ping.version?.split('.')[0])===2 && Number(ping.version?.split('.')[1])<4))throw Error('请安装或更新至 2.4 版扩展，再点击重新检测');extensionVersion=ping.version;const r=await send('status');connected=true;$('notice').textContent='';batches=r.state.batches;activeId=r.activeId;render();}
-  catch(e){connected=false;render();$('notice').textContent=e.message;$('setup').open=true;}
-  finally{polling=false;}
+
+async function act(type, data = {}) {
+  if (busy) return;
+  busy = true;
+  render();
+  const notice = type === 'start' ? byId('input-notice') : byId('notice');
+  notice.textContent = '';
+  try {
+    if (refreshing) await refreshing;
+    const response = await request(type, data);
+    if (response.batchId) {
+      selectBatch(response.batchId);
+      storage.remove('pending');
+    }
+    const messages = {start:'已提交，进度显示在「批次与下载」。', retry:'已提交重试。', stop:'已请求停止此批次。',
+      show:'已请求在本机文件夹中显示。', downloadZip:'已请求下载 ZIP，请查看浏览器的下载进度。'};
+    notice.textContent = messages[type] || '';
+    await refresh();
+  } catch (error) {
+    notice.textContent = error.message;
+  } finally {
+    busy = false;
+    render();
+  }
 }
-async function act(type,data={}){
-  busy=true;render();
-  try{const r=await send(type,data);if(r.batchId){selected=r.batchId;storage.removeItem('pending');} $('notice').textContent=type==='stop'?'正在停止，请等待当前操作结束':type==='show'?'已请求在本机文件夹中显示':'';await refresh();}
-  catch(e){$('notice').textContent=e.message;}
-  finally{busy=false;render();}
+
+function submit(type) {
+  if (busy) return;
+  const data = type === 'start' ? {
+    text: draftInput.value, options: {segments: byId('segments').checked, pace: Number(byId('pace').value), interaction: byId('interaction').value}
+  } : {batchId: selected, interaction: byId('interaction').value};
+  const signature = JSON.stringify({type, ...data});
+  let pending;
+  try { pending = JSON.parse(storage.get('pending')); } catch { /* No pending request. */ }
+  if (pending?.signature !== signature) pending = {signature, requestId: crypto.randomUUID()};
+  storage.set('pending', JSON.stringify(pending));
+  act(type, {...data, requestId: pending.requestId});
 }
-function submit(type){
-  const data=type==='start'?{text:$('links').value,options:{segments:$('segments').checked,pace:Number($('pace').value),interaction:$('interaction').value}}:{batchId:selected,interaction:$('interaction').value};
-  const signature=JSON.stringify({type,...data});let pending;
-  try{pending=JSON.parse(storage.getItem('pending'));}catch{}
-  if(pending?.signature!==signature)pending={signature,requestId:crypto.randomUUID()};
-  storage.setItem('pending',JSON.stringify(pending));act(type,{...data,requestId:pending.requestId});
+
+function updateDraft() {
+  draft = inspectDraft(draftInput.value);
+  storage.set('links', draftInput.value);
+  byId('input-notice').textContent = '';
+  if (draft.links.includes(handoff)) handoff = '';
+  updateControls();
 }
-$('links').oninput=()=>{storage.setItem('links',$('links').value);render();};
-$('start').onclick=()=>submit('start');$('retry').onclick=()=>submit('retry');
-$('stop').onclick=()=>act('stop',{batchId:activeId});$('downloads').onclick=()=>act('downloads');$('reconnect').onclick=refresh;
-$('batches').onchange=()=>{selected=$('batches').value;render();};
-$('interaction').onchange=()=>storage.setItem('interaction',$('interaction').value);
-render();refresh();setInterval(()=>{if(!document.hidden)refresh();},3000);
+draftInput.oninput = updateDraft;
+byId('append-handoff').onclick = () => {
+  draftInput.value = [draftInput.value.trimEnd(), handoff].filter(Boolean).join('\n');
+  handoff = '';
+  updateDraft();
+  draftInput.focus();
+};
+byId('copy-links').onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(draft.links.join('\n'));
+    byId('input-notice').textContent = '已复制 ' + draft.links.length + ' 条有效链接。';
+  } catch {
+    byId('input-notice').textContent = '浏览器无法访问剪贴板，请在输入框中手动复制。';
+    draftInput.focus();
+  }
+};
+byId('start').onclick = () => submit('start');
+byId('retry').onclick = () => submit('retry');
+byId('stop').onclick = () => { if (selected === activeId) act('stop', {batchId: selected}); };
+byId('downloads').onclick = () => act('downloads');
+byId('reconnect').onclick = () => refresh();
+byId('connection').onclick = () => { byId('setup').open = true; };
+byId('install').querySelector('a').onclick = () => { byId('setup').open = true; };
+byId('view-active').onclick = () => { selectBatch(activeId); render(); };
+byId('batches').onchange = () => { selectBatch(byId('batches').value); render(); };
+byId('job-filter').onchange = render;
+for (const key of ['interaction','pace','segments']) {
+  byId(key).onchange = () => storage.set(key, key === 'segments' ? String(byId(key).checked) : byId(key).value);
+}
+render();
+refresh();
+setInterval(() => { if (!document.hidden && !busy) refresh(); }, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) refresh(); });

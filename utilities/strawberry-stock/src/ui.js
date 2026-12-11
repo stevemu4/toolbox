@@ -23,7 +23,11 @@ function editor(){
 function render(){
   const today=beijingToday(),r=calculate(state,today),dLabel=r.decisionDay>0?'D'+r.decisionDay:'上线前 '+(-diff(state.decision,state.launch))+' 天';
   const stat=(v,label,cls='')=>`<div class="hero-stat ${cls}"><strong>${v}</strong><span>${label}</span></div>`;
-  $('heroStats').innerHTML=stat(md(state.launch)+` <small>${weekday(state.launch)}</small>`,'上线日')+stat(number(state.stores)+' <small>家</small>','参与门店')+stat('39.1 <small>万杯</small>','首批备货出杯数 · 固定参考')+stat(md(state.decision)+` <small>${weekday(state.decision)}</small>`,'二次补货决策日 · '+dLabel)+stat(r.maxGap>0?md(r.shortageStart)+' <small>起</small>':'已知原料可衔接',r.maxGap>0?'预计断货 · 最长缺口 '+r.maxGap+' 天':'仍有 '+r.unknown+' 项周期待补','risk');
+  let riskTitle='已知原料可衔接', riskNote='仍有 '+r.unknown+' 项周期待补';
+  if(r.maxGap===null){riskTitle='周期待补';riskNote='暂无可计算的到店日';}
+  else if(r.maxGap>0){riskTitle=md(r.shortageStart)+' <small>起</small>';riskNote='预计断货 · 最长缺口 '+r.maxGap+' 天';}
+  else if(!r.unknown){riskNote='各项已知到店日均可衔接';}
+  $('heroStats').innerHTML=stat(md(state.launch)+` <small>${weekday(state.launch)}</small>`,'上线日')+stat(number(state.stores)+' <small>家</small>','参与门店')+stat('39.1 <small>万杯</small>','首批备货出杯数 · 固定参考')+stat(md(state.decision)+` <small>${weekday(state.decision)}</small>`,'二次补货决策日 · '+dLabel)+stat(riskTitle,riskNote,'risk');
   $('coverageNote').textContent=`参考覆盖率 = 39.1 ÷ 38.4 = ${(r.coverageRate*100).toFixed(1)}%。对照市场 14 天目标；当前首批覆盖 ${state.coverage} 天为独立假设，待供应链确认。`;
   $('firstRule').textContent=`按 ${state.coverage} 天覆盖测算 · ${md(r.end)} 用完 · 不计门店损耗`;
   $('decisionRule').textContent=`${md(state.decision)} 决策 / 下单（${dLabel}）`;
@@ -39,7 +43,7 @@ function render(){
   drawStock(r);
   const long=r.materials.filter(m=>m.latest&&diff(m.latest,state.launch)<0&&m.gap>0);
   const missing=r.materials.filter(m=>m.lead===null).map(m=>m.name).join('、');
-  $('riskConclusion').innerHTML=`<strong>首批预计 ${md(r.end)} 用完${r.maxGap>0?'，'+md(r.shortageStart)+' 起存在断货风险，已知原料最长缺口 '+r.maxGap+' 天。':'；已知周期的原料暂无衔接缺口。'}</strong><p>${long.length?long.map(m=>esc(m.name)).join('、')+'来不及等本次决策日的数据，第二批需要在上线前按预测下单。':'请按各原料最晚下单日安排补货。'}${missing?' '+missing+'补货参数待补，暂不能判断断货风险。':''}</p>`;
+  $('riskConclusion').innerHTML=`<strong>首批预计 ${md(r.end)} 用完${r.maxGap>0?'，'+md(r.shortageStart)+' 起存在断货风险，已知原料最长缺口 '+r.maxGap+' 天。':r.maxGap===null?'；所有原料周期待补，暂无法计算断货缺口。':'；已知周期的原料暂无衔接缺口。'}</strong><p>${long.length?long.map(m=>esc(m.name)).join('、')+'来不及等本次决策日的数据，第二批需要在上线前按预测下单。':'请按各原料最晚下单日安排补货。'}${missing?' '+missing+'补货参数待补，暂不能判断断货风险。':''}</p>`;
   $('riskRows').innerHTML=[...r.materials].sort((a,b)=>(b.gap??-1)-(a.gap??-1)).map(m=>`<tr><td>${esc(m.name)}</td><td>${m.lead===null?'待补周期':m.lead+' 天'}</td><td class="num">${m.arrival??'待补'}</td><td>${m.gap===null?'<span class="pending">无法判断</span>':m.gap>0?`<span class="tag danger">断货 ${m.gap} 天</span>`:'<span class="tag ok">不断货</span>'}</td><td class="num ${m.overdue?'danger':''}">${m.latest??'待补'}${m.overdue?'<small class="danger">已过最晚下单日</small>':''}</td></tr>`).join('');
   $('riskFoot').textContent=`此风险基于所有原料统一覆盖 ${state.coverage} 天的假设；不是根据缺失的 BOM 反推出的实际耗尽日。最晚下单日状态按北京时间 ${today} 判断。`;
   $('timelineNote').textContent=`${state.decision} 下单，预计到店日 = 决策日 + 补货生产周期 + 备仓运输 + 5 天。首批 ${r.end} 用完，次日 ${r.shortageStart} 起检验缺口。`;

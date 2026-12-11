@@ -4,7 +4,15 @@
   const duration = chapters.at(-1).new;
   const originalSeek = window.seek;
   const scenes = [...document.querySelectorAll('.scene')];
-  const preview = !new URLSearchParams(location.search).has('render');
+  const query = new URLSearchParams(location.search);
+  const preview = !query.has('render');
+  const localAssets = location.protocol === 'file:' && query.get('assets');
+  const assetBase = localAssets && localAssets.startsWith('file:///') ? localAssets : location.href;
+  function loadImage(name) {
+    const image = new Image();
+    image.src = new URL(name, assetBase).href;
+    return {image, ready: image.decode().catch(() => { throw Error('无法读取图像素材 ' + name); })};
+  }
   const stops = chapters.flatMap(chapter => [[chapter.new, chapter.old], ...chapter.inner]);
   const clamp = (x, min = 0, max = 1) => Math.min(max, Math.max(min, x));
   const smooth = p => { const x = clamp(p); return x * x * (3 - 2 * x); };
@@ -28,15 +36,13 @@
   const h = 540;
   back.scale(canvasScale, canvasScale);
   front.scale(canvasScale, canvasScale);
-  const duck = new Image();
-  duck.src = 'linlee-duck-source.png';
-  const duckReady = duck.decode();
+  const {image: duck, ready: duckReady} = loadImage('linlee-duck-source.png');
   const duckCuts = [9.6, 52.8, 96];
   const poses = globalThis.DUCK_POSES;
   const mascotReady = Promise.all(Object.values(poses).map(pose => {
-    pose.image = new Image();
-    pose.image.src = pose.file;
-    return pose.image.decode();
+    const {image, ready} = loadImage(pose.file);
+    pose.image = image;
+    return ready;
   }));
   const mascotCuts = [4.8, 32, 65.6, 76.8, 89.6];
   const transitionPoses = ['wave', 'calculate', 'typing', 'present', 'celebrate'];
@@ -424,10 +430,19 @@
     retimed(preview ? .72 : 0);
     window.READY = true;
     if (preview) addPlayer();
+  }).catch(error => {
+    window.motionError = error.message;
+    if (preview) {
+      const notice = document.createElement('p');
+      notice.className = 'asset-error';
+      notice.setAttribute('role','alert');
+      notice.textContent = error.message + '。请解压原 4K 源工程的图像素材后刷新。';
+      document.body.append(notice);
+    }
   });
 
   function addPlayer() {
-    const audio = new Audio('A_music.m4a');
+    const audio = new Audio(new URL('A_music.m4a', assetBase).href);
     audio.preload = 'auto';
     const bar = document.createElement('div');
     bar.className = 'motion-player';

@@ -34,6 +34,7 @@ const getList = async (options, noCache) => {
         headers: {
             "Content-Type": "application/json; charset=utf-8",
         },
+        cacheVariant: "wap-site1-platform2",
         body: {
             partner_id: "wap",
             param: {

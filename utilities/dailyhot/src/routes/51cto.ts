@@ -45,6 +45,7 @@ const getList = async (noCache: boolean): Promise<RouterResType> => {
   const token = (await getToken()) as string;
   const result = await get<CtoResponse>({
     url,
+    cacheVariant: JSON.stringify(params),
     params: {
       ...params,
       timestamp,

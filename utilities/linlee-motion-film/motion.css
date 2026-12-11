@@ -39,3 +39,5 @@ body[data-dark="true"] { --ink: #ecf8ef; --sub: #b3d1be; --g: #9aeea1; backgroun
 .motion-player button { padding: 6px 12px; border: 0; border-radius: 6px; background: #a0edab; color: #10261b; cursor: pointer; }
 .motion-player input { width: min(45vw, 500px); accent-color: #a0edab; cursor: pointer; }
 .motion-player output { min-width: 94px; text-align: center; font-variant-numeric: tabular-nums; }
+
+.asset-error { position: fixed; top: 16px; left: 16px; z-index: 9999; max-width: 90vw; background: #fff; color: #962e2b; padding: 12px 18px; border: 1px solid currentColor; border-radius: 6px; font: 16px/1.5 system-ui; }

@@ -1,75 +1,352 @@
 import {instagramAnalytics as analytics} from './instagram-analytics.js';
 import {zipPhotos} from './photo-zip.js';
-const $=id=>document.getElementById(id);
-let entries=[],controller=null,busy=false,retryUntil=0,retryTimer=null;
-try{retryUntil=Number(sessionStorage.getItem('instagram-retry-until'))||0;}catch{}
-function syncRetry(){const left=Math.max(0,Math.ceil((retryUntil-Date.now())/1000));$('parse').disabled=busy||left>0;$('parse').textContent=left?`稍后重试（${left}s）`:'获取照片 ↗';if(!left&&retryTimer){clearInterval(retryTimer);retryTimer=null;}}
-function pauseRequests(seconds){retryUntil=Math.max(retryUntil,Date.now()+Math.min(3600,Math.max(0,Number(seconds)||0))*1000);try{sessionStorage.setItem('instagram-retry-until',String(retryUntil));}catch{}if(!retryTimer)retryTimer=setInterval(syncRetry,1000);syncRetry();}
-const objectURLs=new Set();
-function status(text,error=false){$('status').textContent=text;$('status').classList.toggle('error',error);}
-function downloadStatus(text,error=false){$('download-status').textContent=text;$('download-status').classList.toggle('error',error);}
-function syncSelection(){const n=entries.filter(e=>e.checked).length;$('summary').textContent=`共 ${entries.length} 张照片 · 已选 ${n} 张`;$('download').textContent=`打包下载${n?`（${n}）`:''}`;$('download').disabled=busy||!n;}
-function setBusy(value){busy=value;$('parse').disabled=value;$('links').disabled=value;$('cancel').hidden=!value;$('select-all').disabled=value;$('select-none').disabled=value;document.querySelectorAll('.single-download').forEach(b=>b.disabled=value);syncSelection();syncRetry();}
-function extract(text){
-  const found=text.match(/https:\/\/[^\s<>\[\]()，]+/g)||[];
-  if(!found.length)throw new Error('请先粘贴完整的 Instagram 帖子链接。');
-  const unique=new Map();
-  for(const value of found){let url;try{url=new URL(value);}catch{throw new Error('链接格式不正确。');}const m=url.pathname.match(/^\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);if(!['instagram.com','www.instagram.com','m.instagram.com'].includes(url.hostname)||!m)throw new Error('请使用 Instagram 帖子链接，暂不支持主页或分享短链。');unique.set(m[1],`https://www.instagram.com/p/${m[1]}/`);}
-  if(unique.size>10)throw new Error('一次最多处理 10 个帖子，请分批粘贴。');
-  return [...unique.values()];
-}
-const proxy=photo=>'/api/instagram?image='+encodeURIComponent(photo.url);
-function addError(url,message){const p=document.createElement('p');p.className='post-error';p.textContent=`${url}：${message}`;$('posts').append(p);}
-function addPost(post){
-  const section=document.createElement('section'),heading=document.createElement('div');heading.className='post-heading';
-  const title=document.createElement('strong');title.textContent=post.author?'@'+post.author:post.code;heading.append(title);
-  const detail=document.createElement('span');detail.textContent=`${post.photos.length} 张照片${post.skippedVideos?` · 已跳过 ${post.skippedVideos} 个视频`:''}${post.complete===null?' · 网页未提供总数，完整性未确认':''}${post.complete===false?` · 原帖共 ${post.declaredCount} 项，这次只读到一部分`:''}`;heading.append(detail);
-  const source=document.createElement('a');source.href=post.url;source.target='_blank';source.rel='noopener noreferrer';source.textContent='查看原帖 ↗';heading.append(source);section.append(heading);
-  const grid=document.createElement('div');grid.className='photo-grid';
-  for(const photo of post.photos){
-    const entry={...photo,code:post.code,checked:true};entries.push(entry);
-    const card=document.createElement('div');card.className='photo-card';
-    const label=document.createElement('label');label.className='photo-label';
-    const input=document.createElement('input');input.type='checkbox';input.checked=true;input.setAttribute('aria-label',`选择 ${post.code} 第 ${photo.index} 张照片`);input.addEventListener('change',()=>{entry.checked=input.checked;syncSelection();});entry.input=input;
-    const img=document.createElement('img');img.alt=`${post.author||post.code} 的第 ${photo.index} 张照片`;img.loading='lazy';img.referrerPolicy='no-referrer';img.src=proxy(photo);img.addEventListener('error',()=>{const tip=document.createElement('span');tip.className='image-error';tip.textContent='预览未加载，可重试下载';label.append(tip);},{once:true});
-    const meta=document.createElement('div');meta.className='photo-meta';const number=document.createElement('span');number.textContent=String(photo.index).padStart(2,'0');const size=document.createElement('small');size.textContent=`${photo.width} × ${photo.height}`;meta.append(number,size);label.append(img,input,meta);card.append(label);
-    const button=document.createElement('button');button.className='single-download';button.type='button';button.textContent='下载这张 ↓';button.disabled=busy;button.addEventListener('click',()=>download([entry],false));card.append(button);grid.append(card);
-  }
-  section.append(grid);$('posts').append(section);syncSelection();
-}
-function save(blob,name){const url=URL.createObjectURL(blob);objectURLs.add(url);const link=document.createElement('a');link.href=url;link.download=name;document.body.append(link);link.click();link.remove();setTimeout(()=>{URL.revokeObjectURL(url);objectURLs.delete(url);},60000);}
-async function readPhoto(entry,signal){
-  const response=await fetch(proxy(entry),{signal});if(!response.ok){let message='下载失败，请重新获取照片后重试。';try{message=(await response.json()).error||message;}catch{}throw new Error(message);}
-  const type=response.headers.get('content-type')?.split(';')[0],ext={'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/avif':'avif'}[type];
-  if(!ext)throw new Error('服务器没有返回照片。');const blob=await response.blob();if(!blob.size||blob.size>24*1024*1024)throw new Error('照片文件为空或过大。');return {name:`${entry.code}/${String(entry.index).padStart(2,'0')}.${ext}`,blob};
-}
-async function download(selected,archive){
-  if(busy||!selected.length)return;controller=new AbortController();setBusy(true);const files=[];let total=0;const eventId=analytics.start('download');
-  try{
-    for(let i=0;i<selected.length;i++){downloadStatus(`正在准备 ${i+1} / ${selected.length} 张照片…`);const file=await readPhoto(selected[i],controller.signal);total+=file.blob.size;if(total>200*1024*1024)throw new Error('本次照片超过 200 MB，请减少选择并分批下载。');files.push(file);}
-    if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
-    downloadStatus('照片已就绪，正在打包…');const blob=archive?await zipPhotos(files):files[0].blob;
-    if(controller.signal.aborted)throw new DOMException('Aborted','AbortError');
-    save(blob,archive?`instagram-${new Date().toISOString().slice(0,10)}.zip`:files[0].name.replace('/','_'));
-    analytics.finish('download','ready',eventId,files.length);
-    downloadStatus(`已准备好 ${files.length} 张照片，请在浏览器下载列表中查看。`);
-  }catch(error){analytics.finish('download',error.name==='AbortError'?'cancel':'failed',eventId);downloadStatus(error.name==='AbortError'?'已停止下载。':error.message,true);}finally{controller=null;setBusy(false);}
-}
-$('link-form').addEventListener('submit',async event=>{
-  event.preventDefault();if(busy||retryUntil>Date.now())return;let urls;try{urls=extract($('links').value);}catch(error){status(error.message,true);return;}
-  entries=[];$('posts').replaceChildren();$('empty').hidden=true;$('results').hidden=false;downloadStatus('');controller=new AbortController();setBusy(true);let failed=0,completed=0;
-  try{for(let i=0;i<urls.length;i++){
-    const eventId=analytics.start('parse');
-    status(`正在获取第 ${i+1} / ${urls.length} 个帖子的照片…`);
-    try{const response=await fetch('/api/instagram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:urls[i]}),signal:controller.signal});let data;try{data=await response.json();}catch{throw new Error('下载服务暂时不可用，请稍后再试。');}if(!response.ok){if(data.retryAfter)pauseRequests(data.retryAfter);throw Object.assign(new Error(data.error||'获取照片失败。'),{stopBatch:data.stopBatch});}addPost(data);completed++;analytics.finish('parse','success',eventId,data.photos.length);}
-    catch(error){analytics.finish('parse',error.name==='AbortError'?'cancel':'failed',eventId);if(error.name==='AbortError')throw error;failed++;addError(urls[i],error.message);if(error.stopBatch){for(const remaining of urls.slice(i+1))addError(remaining,'本批次已暂停，未发起请求。');break;}}
-  }status(`已处理 ${completed+failed} 个帖子，找到 ${entries.length} 张照片${failed?`；${failed} 个帖子未能读取，请查看下方提示`:''}${completed+failed<urls.length?`；${urls.length-completed-failed} 个未尝试`:''}。`,failed>0);
-  }catch(error){status(error.name==='AbortError'?'已停止，已获取的照片可以继续下载。':error.message,true);}finally{controller=null;setBusy(false);}
-});
-$('cancel').addEventListener('click',()=>controller?.abort());
-$('select-all').addEventListener('click',()=>{entries.forEach(e=>{e.checked=true;e.input.checked=true;});syncSelection();});
-$('select-none').addEventListener('click',()=>{entries.forEach(e=>{e.checked=false;e.input.checked=false;});syncSelection();});
-$('download').addEventListener('click',()=>download(entries.filter(e=>e.checked),true));
-window.addEventListener('pagehide',()=>{controller?.abort();for(const url of objectURLs)URL.revokeObjectURL(url);});
 
-if(retryUntil>Date.now())pauseRequests(0);
+const $ = id => document.getElementById(id);
+const objectURLs = new Set();
+let batch = [];
+let controller = null;
+let phase = 'idle';
+let retryUntil = 0;
+let retryTimer;
+
+try {
+  retryUntil = Number(sessionStorage.getItem('instagram-retry-until')) || 0;
+} catch { /* The tool also works without storage. */ }
+
+function syncActions() {
+  const busy = phase !== 'idle';
+  const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
+  const pending = batch.filter(task => task.state !== 'done').length;
+  const entries = batch.flatMap(task => task.photos);
+  const selected = entries.filter(entry => entry.input.checked).length;
+  $('parse').disabled = busy || remaining > 0;
+  $('parse').textContent = remaining ? `稍后重试（${remaining}s）` : '读取照片';
+  $('links').disabled = busy;
+  $('cancel').hidden = phase !== 'parse';
+  $('stop-download').hidden = phase !== 'download';
+  $('retry').hidden = busy || !pending;
+  $('retry').disabled = remaining > 0;
+  $('retry').textContent = `继续未完成的 ${pending} 个帖子`;
+  $('summary').textContent = batch.length ? `共 ${entries.length} 张 · 已选 ${selected} 张` : '';
+  $('download').disabled = busy || !selected;
+  $('download').textContent = selected ? `下载 ZIP（${selected}）` : '下载 ZIP';
+  $('select-all').disabled = busy || selected === entries.length;
+  $('select-none').disabled = busy || !selected;
+  for (const {input, button} of entries) {
+    input.disabled = busy;
+    button.disabled = busy;
+  }
+  if (!remaining && retryTimer) {
+    clearInterval(retryTimer);
+    retryTimer = null;
+  }
+}
+
+function pauseRequests(seconds) {
+  const duration = Math.min(3600, Math.max(0, Number(seconds) || 0));
+  retryUntil = Math.max(retryUntil, Date.now() + duration * 1000);
+  try {
+    sessionStorage.setItem('instagram-retry-until', String(retryUntil));
+  } catch { /* The in-memory deadline still applies. */ }
+  if (!retryTimer) retryTimer = setInterval(syncActions, 1000);
+  syncActions();
+}
+
+function begin(next) {
+  controller = new AbortController();
+  phase = next;
+  syncActions();
+  return controller.signal;
+}
+
+function end() {
+  controller = null;
+  phase = 'idle';
+  syncActions();
+}
+
+function showMessage(id, text, isError = false) {
+  $(id).textContent = text;
+  $(id).classList.toggle('error', isError);
+}
+
+function canonicalPost(value) {
+  const message = '请使用完整的 Instagram 帖子链接，暂不支持主页或分享短链。';
+  let url;
+  try { url = new URL(value); } catch { throw new Error(message); }
+  const match = url.pathname.match(/^\/(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
+  if (!match || url.protocol !== 'https:' || url.username || url.password || url.port ||
+      !['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(url.hostname)) {
+    throw new Error(message);
+  }
+  return `https://www.instagram.com/p/${match[1]}/`;
+}
+
+function extract(text) {
+  const found = text.match(/https?:\/\/[^\s<>\[\]()，]+/gi) || [];
+  if (!found.length) throw new Error('请先粘贴完整的 Instagram 帖子链接。');
+  const unique = [...new Set(found.map(canonicalPost))];
+  if (unique.length > 10) throw new Error('一次最多处理 10 个帖子，请分批粘贴。');
+  return unique;
+}
+
+function receiveLink() {
+  if (!window.location?.hash) return;
+  const params = new URLSearchParams(window.location.hash.slice(1));
+  if (!params.has('url')) return;
+  const value = params.get('url');
+  params.delete('url');
+  const rest = params.toString();
+  window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search + (rest ? '#' + rest : ''));
+  if ($('links').value.trim()) return;
+  try {
+    $('links').value = canonicalPost(value);
+    showMessage('status', '已从工具目录带入帖子，可点击“读取照片”。');
+  } catch {
+    showMessage('status', '传入的链接无效，请在上方粘贴公开帖子链接。', true);
+  }
+}
+
+const proxy = photo => '/api/instagram?image=' + encodeURIComponent(photo.url);
+
+function startBatch(urls) {
+  $('posts').replaceChildren();
+  batch = urls.map(url => {
+    const section = document.createElement('section');
+    $('posts').append(section);
+    return {url, section, photos: [], state: 'pending'};
+  });
+  $('empty').hidden = true;
+  $('results').hidden = false;
+  showMessage('download-status', '');
+}
+
+function showPostMessage(task, message, error = false) {
+  const note = document.createElement('p');
+  note.className = 'post-message' + (error ? ' error' : '');
+  note.textContent = task.url.split('/')[4] + ' · ' + message;
+  task.section.replaceChildren(note);
+}
+
+function photoCard(photo, post, task) {
+  const card = document.createElement('div');
+  card.className = 'photo-card';
+  const label = document.createElement('label');
+  label.className = 'photo-label';
+  const input = document.createElement('input');
+  input.type = 'checkbox';
+  input.checked = true;
+  input.setAttribute('aria-label', `选择 ${post.code} 第 ${photo.index} 张照片`);
+  input.addEventListener('change', syncActions);
+  const img = document.createElement('img');
+  img.alt = `${post.author || post.code} 的第 ${photo.index} 张照片`;
+  img.loading = 'lazy';
+  img.referrerPolicy = 'no-referrer';
+  img.addEventListener('error', () => {
+    const tip = document.createElement('span');
+    tip.className = 'image-error';
+    tip.textContent = '预览未加载，可尝试下载';
+    label.append(tip);
+  }, {once: true});
+  img.src = proxy(photo);
+  const meta = document.createElement('div');
+  meta.className = 'photo-meta';
+  const number = document.createElement('span');
+  number.textContent = String(photo.index).padStart(2, '0');
+  const size = document.createElement('small');
+  size.textContent = photo.width && photo.height ? `${photo.width} × ${photo.height}` : '';
+  meta.append(number, size);
+  label.append(img, input, meta);
+  const button = document.createElement('button');
+  button.className = 'single-download';
+  button.type = 'button';
+  button.textContent = '下载这张';
+  const entry = {...photo, code: post.code, input, button};
+  task.photos.push(entry);
+  button.addEventListener('click', () => download([entry], false));
+  card.append(label, button);
+  return card;
+}
+
+function showPost(task, post) {
+  const heading = document.createElement('div');
+  heading.className = 'post-heading';
+  const title = document.createElement('strong');
+  title.textContent = post.author ? '@' + post.author : post.code;
+  const detail = document.createElement('span');
+  const notes = [`${post.photos.length} 张照片`];
+  if (post.skippedVideos) notes.push(`跳过 ${post.skippedVideos} 个视频`);
+  if (post.complete === null) notes.push('原帖总数未知');
+  if (post.complete === false) notes.push(`原帖共 ${post.declaredCount} 项，只读到部分内容`);
+  detail.textContent = notes.join(' · ');
+  const source = document.createElement('a');
+  source.href = task.url;
+  source.target = '_blank';
+  source.rel = 'noopener noreferrer';
+  source.textContent = '查看原帖';
+  heading.append(title, detail, source);
+  const grid = document.createElement('div');
+  grid.className = 'photo-grid';
+  for (const photo of post.photos) grid.append(photoCard(photo, post, task));
+  task.section.replaceChildren(heading, grid);
+}
+
+async function parsePending() {
+  if (phase !== 'idle' || retryUntil > Date.now()) return;
+  const tasks = batch.filter(task => task.state !== 'done');
+  if (!tasks.length) return;
+  const signal = begin('parse');
+  try {
+    for (const [index, task] of tasks.entries()) {
+      if (signal.aborted) break;
+      showMessage('status', `正在读取第 ${index + 1} / ${tasks.length} 个帖子…`);
+      const eventId = analytics.start('parse');
+      try {
+        const response = await fetch('/api/instagram', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({url: task.url}),
+          signal,
+        });
+        let data;
+        try { data = await response.json(); } catch {
+          signal.throwIfAborted();
+          throw new Error('下载服务暂时不可用，请稍后再试。');
+        }
+        signal.throwIfAborted();
+        if (!response.ok) {
+          if (data.retryAfter) pauseRequests(data.retryAfter);
+          throw Object.assign(new Error(data.error || '读取照片失败。'), {
+            stopBatch: data.stopBatch || retryUntil > Date.now(),
+          });
+        }
+        if (!Array.isArray(data.photos)) throw new Error('照片清单格式异常，请稍后再试。');
+        showPost(task, data);
+        task.state = 'done';
+        analytics.finish('parse', 'success', eventId, data.photos.length);
+      } catch (error) {
+        const cancelled = signal.aborted;
+        analytics.finish('parse', cancelled ? 'cancel' : 'failed', eventId);
+        if (cancelled) break;
+        task.state = 'failed';
+        showPostMessage(task, error.message, true);
+        if (error.stopBatch) break;
+      }
+    }
+  } finally {
+    for (const task of batch.filter(item => item.state === 'pending')) {
+      showPostMessage(task, '本次尚未读完，可继续读取。');
+    }
+    const done = batch.filter(task => task.state === 'done').length;
+    const failed = batch.filter(task => task.state === 'failed').length;
+    const pending = batch.length - done - failed;
+    const summary = [`${done} 个成功`];
+    if (failed) summary.push(`${failed} 个未能读取`);
+    if (pending) summary.push(`${pending} 个未尝试或未读完`);
+    showMessage('status', (signal.aborted ? '已停止。' : '') + summary.join('，') + '。', failed > 0);
+    end();
+  }
+}
+
+function save(blob, name) {
+  const url = URL.createObjectURL(blob);
+  objectURLs.add(url);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => {
+    URL.revokeObjectURL(url);
+    objectURLs.delete(url);
+  }, 60000);
+}
+
+async function readPhoto(entry, signal) {
+  const response = await fetch(proxy(entry), {signal});
+  if (!response.ok) {
+    let message = '下载失败，请重新读取照片后重试。';
+    try { message = (await response.json()).error || message; } catch { /* Keep fallback. */ }
+    throw new Error(message);
+  }
+  const type = response.headers.get('content-type')?.split(';')[0];
+  const extension = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif'}[type];
+  if (!extension) throw new Error('服务器没有返回照片。');
+  const blob = await response.blob();
+  if (!blob.size || blob.size > 24 * 1024 * 1024) throw new Error('照片文件为空或过大。');
+  return {name: `${entry.code}/${String(entry.index).padStart(2, '0')}.${extension}`, blob};
+}
+
+async function download(selected, archive) {
+  if (phase !== 'idle' || !selected.length) return;
+  const signal = begin('download');
+  const files = [];
+  let total = 0;
+  const eventId = analytics.start('download');
+  try {
+    for (const [index, entry] of selected.entries()) {
+      signal.throwIfAborted();
+      showMessage('download-status', `正在准备 ${index + 1} / ${selected.length} 张照片…`);
+      const file = await readPhoto(entry, signal);
+      total += file.blob.size;
+      if (total > 200 * 1024 * 1024) throw new Error('本次照片超过 200 MB，请减少选择并分批下载。');
+      files.push(file);
+    }
+    signal.throwIfAborted();
+    showMessage('download-status', '照片已就绪，正在生成下载文件…');
+    const blob = archive ? await zipPhotos(files, signal) : files[0].blob;
+    signal.throwIfAborted();
+    save(blob, archive ? `instagram-${new Date().toISOString().slice(0, 10)}.zip` : files[0].name.replace('/', '_'));
+    analytics.finish('download', 'ready', eventId, files.length);
+    showMessage('download-status', `已准备好 ${files.length} 张照片，请在浏览器下载列表中查看。`);
+  } catch (error) {
+    analytics.finish('download', signal.aborted ? 'cancel' : 'failed', eventId);
+    showMessage('download-status', signal.aborted ? '已停止下载，照片选择已保留。' : error.message, !signal.aborted);
+  } finally {
+    end();
+  }
+}
+
+$('link-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (phase !== 'idle' || retryUntil > Date.now()) return;
+  let urls;
+  try { urls = extract($('links').value); } catch (error) {
+    showMessage('status', error.message, true);
+    return;
+  }
+  const same = urls.length === batch.length && urls.every((url, i) => url === batch[i].url);
+  if (!same || batch.every(task => task.state === 'done')) startBatch(urls);
+  return parsePending();
+});
+$('cancel').addEventListener('click', () => controller?.abort());
+$('stop-download').addEventListener('click', () => controller?.abort());
+$('retry').addEventListener('click', parsePending);
+for (const [id, checked] of [['select-all', true], ['select-none', false]]) {
+  $(id).addEventListener('click', () => {
+    for (const task of batch) for (const entry of task.photos) entry.input.checked = checked;
+    syncActions();
+  });
+}
+$('download').addEventListener('click', () => download(batch.flatMap(task => task.photos).filter(entry => entry.input.checked), true));
+window.addEventListener('pagehide', () => {
+  controller?.abort();
+  for (const url of objectURLs) URL.revokeObjectURL(url);
+  objectURLs.clear();
+});
+
+// Loopback previews link back to the local directory that opened the tool.
+if (window.location?.hostname === '127.0.0.1' && document.referrer) {
+  const referral = new URL(document.referrer);
+  if (referral.protocol === 'http:' && referral.hostname === '127.0.0.1') {
+    for (const link of document.querySelectorAll('a[href^="https://tools.auspex-ai.cn/"]')) {
+      const current = new URL(link.href);
+      link.href = referral.origin + current.pathname + current.hash;
+    }
+  }
+}
+
+receiveLink();
+if (retryUntil > Date.now()) pauseRequests(0);
+syncActions();

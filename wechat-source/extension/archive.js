@@ -1,4 +1,13 @@
 import {makeZip} from './zip.js';
+// Batches are ordered newest first. Unclaimed ZIPs never consume a history slot.
+export function retainBatchHistory(batches) {
+  let archived = 0;
+  return batches.filter(batch => {
+    if (batch.archiveMode === 'zip' && batch.package?.status !== 'downloaded') return true;
+    return ++archived <= 30;
+  });
+}
+
 // Successful browser download completion is the only signal that permits automatic deletion.
 export function createArchiveManager({store,downloads,save,onChange=async()=>{}}){
  const running=new Map();

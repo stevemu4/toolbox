@@ -1,10 +1,13 @@
 // Edit the soundtrack from the reference video supplied by the user.
 // Usage: node music.mjs [output.wav]
+import {assetDirectory, checkAssets} from './assets.mjs';
+import {join} from 'node:path';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import './timeline.js';
 
-const source = readFileSync(fileURLToPath(new URL('./reference_audio.wav', import.meta.url)));
+await checkAssets('music');
+const source = readFileSync(join(assetDirectory, 'reference_audio.wav'));
 if (source.toString('ascii', 0, 4) !== 'RIFF' || source.toString('ascii', 8, 12) !== 'WAVE') {
   throw new Error('Expected a WAV file');
 }

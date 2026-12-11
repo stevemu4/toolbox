@@ -29,7 +29,7 @@ export const config = {
     CACHE_TTL: getNumericEnvVariable("CACHE_TTL", 3600),
     REQUEST_TIMEOUT: getNumericEnvVariable("REQUEST_TIMEOUT", 6000),
     ALLOWED_DOMAIN: getEnvVariable("ALLOWED_DOMAIN") || "*",
-    ALLOWED_HOST: getEnvVariable("ALLOWED_HOST") || "imsyy.top",
+    ALLOWED_HOST: getEnvVariable("ALLOWED_HOST") || "",
     USE_LOG_FILE: getBooleanEnvVariable("USE_LOG_FILE", true),
     USE_REDIS: getBooleanEnvVariable("USE_REDIS", true),
     RSS_MODE: getBooleanEnvVariable("RSS_MODE", false),

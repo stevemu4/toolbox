@@ -18,3 +18,28 @@ test('abandonment beacon preserves start and records cancellation; duplicate pag
  const b=browser();await b.window.toolboxAnalytics.begin();b.listeners.pagehide();const payload=JSON.parse(await b.beacons[0].body.text());assert.deepEqual(payload.events.map(e=>e.type),['pageview','speed_start','speed_cancel']);b.listeners.pagehide();assert.equal(b.beacons.length,1);
 });
 test('failed telemetry is retryable without changing IDs',async()=>{const b=browser({fetcher:()=>Promise.reject(Error('offline'))});await b.tick();const original=JSON.parse(b.requests[0].options.body);b.listeners.pagehide();const retried=JSON.parse(await b.beacons[0].body.text());assert.equal(retried.events[0].id,original.events[0].id);});
+
+test('leaving a page with several batches sends every queued event once',async()=>{
+  const b=browser();
+  for(let n=0;n<12;n++) {
+    await b.window.toolboxAnalytics.begin();
+    b.window.toolboxAnalytics.end('complete');
+  }
+  b.listeners.pagehide();
+  const batches=await Promise.all(b.beacons.map(async beacon=>JSON.parse(await beacon.body.text()).events));
+  assert.deepEqual(batches.map(batch=>batch.length),[20,5]);
+  assert.equal(batches.flat().filter(event=>event.type==='speed_complete').length,12);
+});
+
+test('leaving while begin waits for telemetry keeps the matching start and cancellation',async()=>{
+  let finish;
+  const b=browser({fetcher:()=>new Promise(resolve=>{finish=resolve;})});
+  const first=b.tick();
+  const pending=b.window.toolboxAnalytics.begin();
+  b.listeners.pagehide();
+  const {events}=JSON.parse(await b.beacons[0].body.text());
+  assert.deepEqual(events.map(event=>event.type),['speed_start','speed_cancel']);
+  assert.equal(events[0].id,events[1].id);
+  finish({ok:true});
+  await Promise.all([pending,first]);
+});

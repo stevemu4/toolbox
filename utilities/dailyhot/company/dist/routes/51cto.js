@@ -25,6 +25,7 @@ const getList = async (noCache) => {
     const token = (await getToken());
     const result = await get({
         url,
+        cacheVariant: JSON.stringify(params),
         params: {
             ...params,
             timestamp,

@@ -46,6 +46,7 @@ const getList = async (options: Options, noCache: boolean) => {
   const result = await get<HistoryResponse>({
     url,
     noCache,
+    cacheVariant: "monthly-history",
     params: {
       _: new Date().getTime(),
     },

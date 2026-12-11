@@ -1,39 +1,11 @@
+import { createHash } from "node:crypto";
+import axios, { type AxiosRequestConfig } from "axios";
 import type { Get, Post } from "../types.js";
 import { config } from "../config.js";
-import { getCache, setCache, delCache } from "./cache.js";
+import { getCache, setCache } from "./cache.js";
 import logger from "./logger.js";
-import axios from "axios";
 
-// 基础配置
-const request = axios.create({
-  // 请求超时设置
-  timeout: config.REQUEST_TIMEOUT,
-  withCredentials: true,
-});
-
-// 请求拦截
-request.interceptors.request.use(
-  (request) => {
-    if (!request.params) request.params = {};
-    // 发送请求
-    return request;
-  },
-  (error) => {
-    logger.error("❌ [ERROR] request failed");
-    return Promise.reject(error);
-  },
-);
-
-// 响应拦截
-request.interceptors.response.use(
-  (response) => {
-    return response;
-  },
-  (error) => {
-    // 继续传递错误
-    return Promise.reject(error);
-  },
-);
+const request = axios.create({ timeout: config.REQUEST_TIMEOUT, withCredentials: true });
 
 export interface RequestResult<T = unknown> {
   fromCache: boolean;
@@ -41,76 +13,28 @@ export interface RequestResult<T = unknown> {
   data: T;
 }
 
-// GET
-export const get = async <T = unknown>(options: Get): Promise<RequestResult<T>> => {
-  const {
-    url,
-    headers,
-    params,
-    noCache,
-    ttl = config.CACHE_TTL,
-    originaInfo = false,
-    responseType = "json",
-  } = options;
-  logger.info(`🌐 [GET] ${url}`);
-  try {
-    // 检查缓存
-    if (noCache) await delCache(url);
-    else {
-      const cachedData = await getCache(url);
-      if (cachedData) {
-        logger.info("💾 [CHCHE] The request is cached");
-        return {
-          fromCache: true,
-          updateTime: cachedData.updateTime,
-          data: cachedData.data as T,
-        };
-      }
-    }
-    // 缓存不存在时请求接口
-    const response = await request.get(url, { headers, params, responseType });
-    const responseData = response?.data || response;
-    // 存储新获取的数据到缓存
-    const updateTime = new Date().toISOString();
-    const data = originaInfo ? response : responseData;
-    await setCache(url, { data, updateTime }, ttl);
-    // 返回数据
-    logger.info(`✅ [${response?.status}] request was successful`);
-    return { fromCache: false, updateTime, data: data as T };
-  } catch (error) {
-    logger.error("❌ [ERROR] request failed");
-    throw error;
+async function fetchResult<T>(options: Get | Post, settings: AxiosRequestConfig): Promise<RequestResult<T>> {
+  const { url, headers, noCache, ttl = config.CACHE_TTL, originaInfo = false } = options;
+  // Include all representation-changing inputs. Never expose raw headers or bodies as cache keys.
+  const variant = options.cacheVariant ?? [headers, settings.params, settings.data];
+  const identity = JSON.stringify([settings.method, url, settings.responseType, originaInfo, variant]);
+  const key = "dailyhot:request:v2:" + createHash("sha256").update(identity).digest("hex");
+  if (!noCache) {
+    const cached = await getCache(key);
+    if (cached) return { fromCache: true, updateTime: cached.updateTime, data: cached.data as T };
   }
-};
 
-// POST
-export const post = async <T = unknown>(options: Post): Promise<RequestResult<T>> => {
-  const { url, headers, body, noCache, ttl = config.CACHE_TTL, originaInfo = false } = options;
-  logger.info(`🌐 [POST] ${url}`);
-  try {
-    // 检查缓存
-    if (noCache) await delCache(url);
-    else {
-      const cachedData = await getCache(url);
-      if (cachedData) {
-        logger.info("💾 [CHCHE] The request is cached");
-        return { fromCache: true, updateTime: cachedData.updateTime, data: cachedData.data as T };
-      }
-    }
-    // 缓存不存在时请求接口
-    const response = await request.post(url, body, { headers });
-    const responseData = response?.data || response;
-    // 存储新获取的数据到缓存
-    const updateTime = new Date().toISOString();
-    const data = originaInfo ? response : responseData;
-    if (!noCache) {
-      await setCache(url, { data, updateTime }, ttl);
-    }
-    // 返回数据
-    logger.info(`✅ [${response?.status}] request was successful`);
-    return { fromCache: false, updateTime, data: data as T };
-  } catch (error) {
-    logger.error("❌ [ERROR] request failed");
-    throw error;
-  }
-};
+  const response = await request({ ...settings, url, headers, timeout: options.timeout ?? config.REQUEST_TIMEOUT });
+  const data = (originaInfo ? response : response.data) as T;
+  const updateTime = new Date().toISOString();
+  // Refresh only after a successful response. An unavailable upstream leaves the last cache intact.
+  await setCache(key, { data, updateTime }, ttl);
+  logger.info(`✅ [${settings.method} ${response.status}] request was successful`);
+  return { fromCache: false, updateTime, data };
+}
+
+export const get = <T = unknown>(options: Get): Promise<RequestResult<T>> =>
+  fetchResult<T>(options, { method: "GET", params: options.params, responseType: options.responseType ?? "json" });
+
+export const post = <T = unknown>(options: Post): Promise<RequestResult<T>> =>
+  fetchResult<T>(options, { method: "POST", data: options.body, responseType: "json" });

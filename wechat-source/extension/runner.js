@@ -2,7 +2,7 @@ import {createCapture} from './capture.js';
 import {createInteractionGate} from './interaction.js';
 import {parseLinks} from './core.js';
 import {createArchiveStore} from './archive-store.js';
-import {createArchiveManager} from './archive.js';
+import {createArchiveManager, retainBatchHistory} from './archive.js';
 navigator.locks.request('wechat-archive-runner',{ifAvailable:true},async lock=>{
 if(!lock){document.getElementById('state').textContent='另一个采集运行页已打开。正在关闭重复页面。';const tab=await chrome.tabs.getCurrent();if(tab)await chrome.tabs.remove(tab.id);return;}
 let state={batches:[]},active=null,stopping=false;
@@ -97,6 +97,7 @@ async function handle(m){
   const duplicate=state.batches.find(b=>b.requests.includes(m.requestId));
   if(duplicate)return {ok:true,batchId:duplicate.id,duplicate:true};
   if(active)throw Error('已有批次运行中，请等待或停止');
+  const previousBatches = state.batches;
   let next;
   if(m.type==='retry'){
     if(!b)throw Error('找不到批次');
@@ -104,19 +105,33 @@ async function handle(m){
     if(archive.isDownloading(b.id))throw Error('ZIP 正在下载，请等待完成');
     if(['downloaded','cleanup-pending'].includes(b.package?.status))throw Error('此批次临时内容已清理，请重新开始采集');
     if(!b.jobs.some(j=>['failed','stopped','warning'].includes(j.status)))throw Error('没有需要重试的文章');
-    for(const j of b.jobs)if(['failed','stopped','warning'].includes(j.status)){
+    // Leave jobs retryable when the temporary ZIP cannot be invalidated.
+    next=structuredClone(b);
+    await archive.invalidate(next);
+    for(const j of next.jobs)if(['failed','stopped','warning'].includes(j.status)){
       j.history||=[];j.history.push({attempt:j.attempt,status:j.status,message:j.message,fileIds:(j.files||[]).map(f=>f.id)});
       // Keep old receipts available in the UI and JSON.
       j.status='queued';j.message='等待重试';j.failureCode=null;
     }
-    await archive.invalidate(b);
-    next=b;next.requests.push(m.requestId);if(m.interaction)next.options.interaction=m.interaction;
+    next.requests.push(m.requestId);
+    if(m.interaction)next.options.interaction=m.interaction;
+    state.batches=previousBatches.map(batch=>batch===b?next:batch);
   }else{
     const id=crypto.randomUUID();
     next={id,archiveMode:'zip',package:{status:'collecting'},requests:[m.requestId],createdAt:new Date().toISOString(),folder:'微信推文存档/'+new Date().toISOString().replace(/[:.]/g,'-')+'_'+id.slice(0,8),options:m.options,jobs:m.urls.map(url=>({url,status:'queued',message:'等待处理',attempt:0,files:[]}))};
-    state.batches.unshift(next);state.batches=state.batches.filter((batch,index)=>index<30||(batch.archiveMode==='zip'&&batch.package?.status!=='downloaded'));
+    state.batches=retainBatchHistory([next,...state.batches]);
   }
-  next.status='running';next.message='开始采集';active=next;stopping=false;await save();
+  next.status='running';next.message='开始采集';active=next;stopping=false;
+  try {
+    await save();
+  } catch (error) {
+    // No article has started. Release the slot and leave the request reusable.
+    active=null;
+    state.batches=previousBatches;
+    if(m.type==='retry') b.package={status:'needs-build',error:'上次提交未保存，可重试或重新打包'};
+    await save().catch(()=>{});
+    throw error;
+  }
   void runBatch(next).catch(async e=>{next.status='interrupted';next.message=e.message;active=null;await save();});
   return {ok:true,batchId:next.id};
 }

@@ -46,3 +46,19 @@ test('restored state cannot send login cookies',async()=>{
  let header;const c=createCollector({minGap:0,state:{cookies:[['sessionid',{value:'not-permitted',until:Date.now()+60000}],['csrftoken',{value:'anonymous',until:Date.now()+60000}]]},fetcher:async(u,o)=>{header=o.headers.Cookie;return page('AAA');}});
  await c.getPost('https://www.instagram.com/p/AAA/');assert.equal(header,'csrftoken=anonymous');assert.equal(JSON.stringify(c.exportSession()).includes('not-permitted'),false);
 });
+
+test('redirects share a bounded upstream deadline within the database lease', async () => {
+  const signals = [];
+  const collector = createCollector({
+    minGap: 0,
+    fetcher: async (_url, init) => {
+      signals.push(init.signal);
+      return signals.length === 1
+        ? new Response(null, {status: 302, headers: {location: 'https://www.instagram.com/p/AAA/'}})
+        : page('AAA');
+    },
+  });
+  assert.equal((await collector.getPost('https://www.instagram.com/p/AAA/')).photos.length, 2);
+  assert.equal(signals.length, 2);
+  assert.equal(signals[0], signals[1]);
+});

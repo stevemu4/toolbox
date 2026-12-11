@@ -2,17 +2,129 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
+import {zipPhotos} from '../public/assets/photo-zip.js';
 
-test('client stops remaining posts on throttling and locks the retry button',async()=>{
- const elements=new Map();
- const element=()=>({textContent:'',value:'',disabled:false,hidden:false,children:[],events:{},classList:{toggle(){}},append(item){this.children.push(item);},replaceChildren(){this.children=[];},addEventListener(name,fn){this.events[name]=fn;}});
- const get=id=>{if(!elements.has(id))elements.set(id,element());return elements.get(id);};
- let calls=0;const saved=new Map();
- const context={document:{getElementById:get,createElement:element,querySelectorAll:()=>[]},window:{addEventListener(){}},URL,AbortController,Date,DOMException,setTimeout,clearInterval,setInterval:()=>1,sessionStorage:{getItem:key=>saved.get(key),setItem:(key,value)=>saved.set(key,value)},analytics:{start:()=>null,finish(){}},zipPhotos(){},fetch:async()=>{calls++;return {ok:false,json:async()=>({error:'请求被限制',stopBatch:true,retryAfter:60})};}};
- const source=(await readFile(new URL('../public/assets/instagram.js',import.meta.url),'utf8')).replace(/^import .*;\n/gm,'');
- vm.runInNewContext(source,context);
- get('links').value='https://instagram.com/p/A/\nhttps://instagram.com/p/B/';
- await get('link-form').events.submit({preventDefault(){}});
- assert.equal(calls,1);assert.equal(get('parse').disabled,true);assert.match(get('parse').textContent,/稍后重试/);assert.match(get('status').textContent,/1 个未尝试/);assert.ok(saved.get('instagram-retry-until'));
- await get('link-form').events.submit({preventDefault(){}});assert.equal(calls,1);
+const source = (await readFile(new URL('../public/assets/instagram.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
+const portal = await readFile(new URL('../../../public/instagram/handoff.js', import.meta.url), 'utf8').catch(() => null);
+const postURL = code => `https://www.instagram.com/p/${code}/`;
+const post = code => ({ok: true, json: async () => ({code, url: postURL(code), photos: [{url: 'https://scontent.cdninstagram.com/a.jpg', index: 1, width: 800, height: 600}]})});
+
+function client({fetcher, hash = '', draft = '', now = Date.now} = {}) {
+  const elements = new Map(), cookies = new Map(), events = [];
+  function element(tag) {
+    return {
+      tag, value: '', children: [], events: {}, textContent: '', disabled: false, hidden: false,
+      classList: {toggle() {}}, setAttribute(key, value) { this[key] = value; },
+      append(...items) { this.children.push(...items); },
+      replaceChildren(...items) { this.children = items; },
+      addEventListener(name, fn) { this.events[name] = fn; },
+    };
+  }
+  function get(id) {
+    if (!elements.has(id)) elements.set(id, element('div'));
+    return elements.get(id);
+  }
+  get('links').value = draft;
+  const location = new URL('https://host.example/instagram/' + hash);
+  const window = {location, addEventListener() {}, history: {replaceState(_state, _name, next) { location.href = new URL(next, location).href; }}};
+  const context = {
+    document: {getElementById: get, createElement: element}, window, URL, URLSearchParams, AbortController,
+    Date: class extends Date { static now = now; }, DOMException, setTimeout, clearInterval, setInterval: () => 1,
+    sessionStorage: {getItem: key => cookies.get(key), setItem: (key, value) => cookies.set(key, value)},
+    analytics: {start: () => 'id', finish: (...args) => events.push(args)}, zipPhotos,
+    fetch: fetcher || (() => { throw Error('unexpected network request'); }),
+  };
+  vm.runInNewContext(source, context);
+  return {get, cookies, events, context, location, submit: () => get('link-form').events.submit({preventDefault() {}})};
+}
+
+test('cooldown stops even a busy response without stopBatch; only unfinished posts retry in order', async () => {
+  let clock = Date.now(), busy = true;
+  const calls = [];
+  const c = client({now: () => clock, fetcher: async (_url, init) => {
+    const code = JSON.parse(init.body).url.split('/')[4];
+    calls.push(code);
+    if (busy && code === 'B') return {ok: false, json: async () => ({error: '请求被限制', retryAfter: 3})};
+    return post(code);
+  }});
+  c.get('links').value = ['A','B','C'].map(postURL).join('\n');
+  await c.submit();
+  assert.deepEqual(calls, ['A','B']);
+  assert.equal(c.get('parse').disabled, true);
+  assert.match(c.get('status').textContent, /1 个未尝试/);
+  assert.ok(c.cookies.get('instagram-retry-until'));
+  assert.equal(c.get('retry').disabled, true);
+  await c.get('retry').events.click();
+  assert.deepEqual(calls, ['A','B']);
+  const first = c.get('posts').children[0].children[1].children[0].children[0];
+  const checkbox = first.children.find(el => el.tag === 'input');
+  checkbox.checked = false;
+  busy = false; clock += 3100;
+  await c.submit();
+  assert.deepEqual(calls, ['A','B','B','C']);
+  assert.equal(c.get('posts').children.length, 3);
+  assert.equal(checkbox.checked, false);
+  assert.match(c.get('summary').textContent, /共 3 张 · 已选 2 张/);
+  assert.equal(c.get('retry').hidden, true);
+});
+
+test('stopping an inflight parse retains successful posts and a resumable queue', async () => {
+  let entered, stalled = new Promise(resolve => { entered = resolve; });
+  let first = true;
+  const c = client({fetcher: async (_, init) => {
+    const code = JSON.parse(init.body).url.split('/')[4];
+    if (code === 'B' && first) {
+      first = false; entered();
+      return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(init.signal.reason), {once: true}));
+    }
+    return post(code);
+  }});
+  c.get('links').value = ['A', 'B'].map(postURL).join('\n');
+  const work = c.submit();
+  await stalled;
+  c.get('cancel').events.click();
+  await work;
+  assert.match(c.get('status').textContent, /已停止/);
+  assert.equal(c.get('download').disabled, false);
+  assert.equal(c.get('retry').hidden, false);
+  assert.equal(c.events.at(-1)[1], 'cancel');
+  await c.get('retry').events.click();
+  assert.match(c.get('summary').textContent, /共 2 张 · 已选 2 张/);
+});
+
+test('only explicit HTTPS post URLs populate an empty input, with no tracking query or automatic requests', () => {
+  for (const [value, expected] of [
+    ['https://m.instagram.com/reels/Good_1/?igsh=abc', postURL('Good_1')],
+    ['https://other.example/p/A/', ''], ['https://u@instagram.com/p/A/', ''],
+    ['https://instagram.com:8443/p/A/', ''], ['https://instagram.com/account/', ''],
+  ]) {
+    const hash = '#' + new URLSearchParams({url: value, tab: 'one'});
+    const c = client({hash});
+    assert.equal(c.get('links').value, expected);
+    assert.equal(c.location.hash, '#tab=one');
+    const old = client({hash, draft: 'my draft'});
+    assert.equal(old.get('links').value, 'my draft');
+    assert.equal(old.location.hash, '#tab=one');
+  }
+});
+
+test('the portal cleans the fragment and hands off a canonical post only through its button', {skip: !portal}, () => {
+  for (const [value, expected] of [
+    ['https://instagram.com/reel/A/?igsh=discard', postURL('A')],
+    ['https://instagram.com:8443/p/A/', null], ['https://other.example/p/A/', null],
+  ]) {
+    const location = new URL('https://tools.example/instagram/#' + new URLSearchParams({url: value}));
+    const button = {href: 'https://photos.example/instagram/'}, status = {};
+    vm.runInNewContext(portal, {location, history: {replaceState(_s, _n, url) { location.href = new URL(url, location).href; }}, URL, URLSearchParams,
+      document: {getElementById: key => key === 'open-tool' ? button : status}});
+    assert.equal(location.hash, '');
+    assert.equal(new URLSearchParams(new URL(button.href).hash.slice(1)).get('url'), expected);
+  }
+});
+
+test('stopping ZIP creation before the next image prevents further blob reads', async () => {
+  const controller = new AbortController();
+  const first = {name: 'A/01.jpg', blob: {arrayBuffer: async () => { controller.abort(); return new ArrayBuffer(8); }}};
+  const second = {name: 'A/02.jpg', blob: {arrayBuffer: () => assert.fail('unexpected blob read')}};
+  await assert.rejects(zipPhotos([first, second], controller.signal), {name: 'AbortError'});
 });

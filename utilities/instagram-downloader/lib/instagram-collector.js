@@ -51,8 +51,10 @@ export function createCollector({fetcher=fetch, now=Date.now, cacheTTL=300000, c
     if(wait)await new Promise(r=>setTimeout(r,wait));
     lastStart=now(); fetched++;
     let url=`https://www.instagram.com/p/${code}/${route==='embed'?'embed/captioned/':''}`, response;
+    // Include redirects in one deadline, shorter than the shared 45-second read lease.
+    const signal = AbortSignal.timeout(20000);
     for(let hop=0;hop<4;hop++) {
-      response=await fetcher(url,{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{'User-Agent':UA,'Accept':'text/html','Accept-Language':'en-US,en;q=0.9','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document','Sec-Fetch-Site':'none',...(cookieHeader()?{Cookie:cookieHeader()}: {})}});
+      response=await fetcher(url,{redirect:'manual',signal,headers:{'User-Agent':UA,'Accept':'text/html','Accept-Language':'en-US,en;q=0.9','Sec-Fetch-Mode':'navigate','Sec-Fetch-Dest':'document','Sec-Fetch-Site':'none',...(cookieHeader()?{Cookie:cookieHeader()}: {})}});
       remember(response.headers);
       const diagnostic={stage:'public-'+route,upstreamStatus:response.status,route,cookieNames:[...cookies.keys()]};
       if([401,403,429].includes(response.status)){await response.body?.cancel();throw deny(response.status===401?'LOGIN_REQUIRED':'UPSTREAM_DENIED',diagnostic);}

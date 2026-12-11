@@ -1,16 +1,66 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Instagram 照片下载 · 轻工具</title><meta name="description" content="粘贴 Instagram 帖子链接，预览照片、选择图片，一次打包保存。"><link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/assets/site.css?v=1"><link rel="stylesheet" href="/assets/instagram.css?v=1"></head>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Instagram 照片下载 · 轻工具</title>
+  <meta name="description" content="批量读取公开 Instagram 帖子，挑选照片并按原帖顺序打包下载。">
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/instagram.css?v=2">
+</head>
 <body>
-<nav class="nav" aria-label="网站导航"><a class="brand" href="/"><span class="mark" aria-hidden="true">✳</span> 轻工具 <span>TOOLBOX</span></a><a href="https://tools.auspex-ai.cn/" target="_blank" rel="noopener noreferrer">工具站 ↗</a></nav>
-<main class="instagram-main">
-  <header class="page-header"><div><p class="eyebrow">PHOTOS, TO KEEP.</p><h1>喜欢的照片，<br><em>一起收好。</em></h1><p class="intro">粘贴 Instagram 帖子链接，选好照片，一次保存。</p></div><div class="photo-symbol" aria-hidden="true"><span>✳</span><span>↙</span></div></header>
-  <section class="workspace" aria-label="照片下载器">
-    <form id="link-form"><div class="field-title"><label for="links">帖子链接</label><span>每行一个，最多 10 个帖子</span></div><textarea id="links" name="links" rows="3" maxlength="10000" placeholder="https://www.instagram.com/p/…" required spellcheck="false"></textarea><div class="form-bottom"><p>单图 · 多图 · 自动去重</p><div class="form-actions"><button class="text-button" id="cancel" type="button" hidden>停止</button><button class="primary" id="parse" type="submit">获取照片 <span aria-hidden="true">↗</span></button></div></div></form>
-    <div id="status" role="status" aria-live="polite">支持公开帖子 · 包含视频时，只提取照片。</div>
-  </section>
-  <section id="results" aria-label="照片结果" hidden><div class="results-heading"><div><p class="eyebrow">YOUR COLLECTION</p><h2>选好，带走。</h2><p id="summary"></p></div><div class="selection-actions"><button id="select-all" class="text-button">全选</button><button id="select-none" class="text-button">取消全选</button><button id="download" class="primary" disabled>打包下载</button></div></div><div class="download-status" id="download-status" role="status" aria-live="polite"></div><div id="posts"></div></section>
-  <section id="empty" class="empty"><div class="empty-icon" aria-hidden="true">▧</div><h2>从一条喜欢的帖子开始</h2><p>照片会在这里按原帖顺序排列。<br>可以全部保存，也可以只挑几张。</p></section>
-  <section class="usage-notes"><article><span>01</span><h3>保留照片清晰度</h3><p>保存当前可获取的最高分辨率版本，不额外压缩。</p></article><article><span>02</span><h3>整组，也能单选</h3><p>链接即使定位到某一张照片，也会读取整帖照片。</p></article><article><span>03</span><h3>遇到限制，稍后再试</h3><p>私密、已删除或需要登录验证的帖子暂时无法读取。</p></article></section>
-</main><footer><span>✳ 轻工具</span><span>少一点折腾，多一点顺手。</span><a href="https://tools.auspex-ai.cn/privacy/" target="_blank" rel="noopener noreferrer">&#32479;&#35745;&#35828;&#26126;</a></footer><script type="module" src="/assets/instagram.js?v=6"></script>
-</body></html>
+  <a class="skip" href="#links">跳至帖子输入</a>
+  <nav class="site-nav" aria-label="网站导航">
+    <a class="brand" href="https://tools.auspex-ai.cn/"><img src="/favicon.svg" width="32" height="32" alt="">轻工具 <span>Toolbox</span></a>
+    <a href="https://tools.auspex-ai.cn/#tools">返回工具目录</a>
+  </nav>
+  <main>
+    <header class="page-header">
+      <h1>Instagram 照片下载</h1>
+      <p>从公开帖子中挑选照片，单张保存，或按帖子打包为 ZIP。</p>
+    </header>
+    <div class="workspace">
+      <section class="input-panel" aria-labelledby="input-title">
+        <h2 id="input-title"><label for="links">帖子链接</label></h2>
+        <p id="input-help" class="help">每行一个链接，每次最多 10 个帖子。重复链接会自动合并。</p>
+        <form id="link-form">
+          <textarea id="links" name="links" rows="4" maxlength="10000" placeholder="https://www.instagram.com/p/…" aria-describedby="input-help" required spellcheck="false" autocapitalize="none"></textarea>
+          <div class="actions">
+            <button class="primary" id="parse" type="submit">读取照片</button>
+            <button class="secondary" id="cancel" type="button" hidden>停止读取</button>
+          </div>
+        </form>
+        <p id="status" role="status" aria-live="polite">等待读取帖子</p>
+        <button id="retry" class="secondary" type="button" hidden>继续未完成的帖子</button>
+      </section>
+      <section class="result-panel" aria-labelledby="results-title">
+        <div class="panel-heading">
+          <h2 id="results-title">照片清单</h2>
+          <span id="summary"></span>
+        </div>
+        <div id="empty" class="empty">
+          <span class="empty-icon" aria-hidden="true">▧</span>
+          <p>读取后可在这里勾选照片</p>
+        </div>
+        <div id="results" hidden>
+          <div class="selection-actions">
+            <button id="select-all" class="secondary" type="button">全选</button>
+            <button id="select-none" class="secondary" type="button">取消全选</button>
+            <button id="download" class="primary" type="button" disabled>下载 ZIP</button>
+            <button id="stop-download" class="secondary" type="button" hidden>停止下载</button>
+          </div>
+          <p id="download-status" role="status" aria-live="polite"></p>
+          <div id="posts"></div>
+        </div>
+      </section>
+    </div>
+    <details class="instructions">
+      <summary>支持哪些帖子和文件？</summary>
+      <p>支持公开单图和多图帖子，视频会被跳过。照片保留可取得的清晰度，ZIP 按帖子分文件夹并保留原帖序号。每张上限 24 MB，每包上限 200 MB。</p>
+      <p>私密、已删除或要求登录的帖子无法读取。遇到平台限流时，可先保存已取回的照片，再继续未完成的帖子。</p>
+    </details>
+  </main>
+  <footer><span>轻工具</span><a href="https://tools.auspex-ai.cn/privacy/">匿名统计说明</a></footer>
+  <script type="module" src="/assets/instagram.js?v=7"></script>
+</body>
+</html>
