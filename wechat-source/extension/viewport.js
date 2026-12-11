@@ -19,33 +19,37 @@ export async function captureViewportImage({rect,command,pageCall,tabId,check,pr
   const canvas=new OffscreenCanvas(Math.round(rect.width*2),Math.round(rect.height*2));
   const context=canvas.getContext('2d');
   let offset=0;const quality={tiles:0,blankTiles:0};
-  while(offset<rect.height){
-    check();
-    const view=await pageCall(tabId,async({x,y})=>{
-      window.scrollTo(x,y);
-      await new Promise(r=>setTimeout(r,450));
-      await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),new Promise(r=>setTimeout(r,500))]);
-      const root=document.querySelector('#js_content');
-      return {x:scrollX,y:scrollY,width:innerWidth,height:innerHeight,bottom:root.getBoundingClientRect().bottom+scrollY};
-    },[{x:0,y:rect.y+offset}]);
-    if(view.bottom+24<rect.y+rect.height-4)throw Error('截图时正文发生收起或高度变化，请重新展开后重试');
-    const slice=viewportSlice(rect,offset,view);
-    await progress?.(offset,rect.height);
-    const result=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
-    const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
-    const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
-    try{
-      const sx=bitmap.width/view.width,sy=bitmap.height/view.height;
-      if(Math.abs(sx-2)>.05||Math.abs(sy-2)>.05)throw Error('截图窗口像素比例发生变化，请保持窗口大小后重试');
-      context.drawImage(bitmap,slice.x*sx,slice.y*sy,slice.width*sx,slice.height*sy,0,offset*2,slice.width*2,slice.height*2);
-      const sample=new OffscreenCanvas(80,Math.max(1,Math.round(slice.height/slice.width*80)));
-      const sc=sample.getContext('2d',{willReadFrequently:true});
-      sc.drawImage(bitmap,slice.x*sx,slice.y*sy,slice.width*sx,slice.height*sy,0,0,sample.width,sample.height);
-      quality.tiles++;if(mostlyWhite(sc.getImageData(0,0,sample.width,sample.height).data))quality.blankTiles++;
-    }finally{bitmap.close();}
-    offset+=slice.height;
+  try{
+    while(offset<rect.height){
+      check();
+      const view=await pageCall(tabId,async({x,y})=>{
+        window.scrollTo(x,y);
+        await new Promise(r=>setTimeout(r,450));
+        await Promise.race([new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))),new Promise(r=>setTimeout(r,500))]);
+        const root=document.querySelector('#js_content');
+        if(!root)throw Error('正文已消失，请检查文章页面');
+        return {x:scrollX,y:scrollY,width:document.documentElement.clientWidth||innerWidth,height:innerHeight,bottom:root.getBoundingClientRect().bottom+scrollY};
+      },[{x:0,y:rect.y+offset}]);
+      if(view.bottom+24<rect.y+rect.height-4)throw Error('截图时正文发生收起或高度变化，请重新展开后重试');
+      const slice=viewportSlice(rect,offset,view);
+      await progress?.(offset,rect.height);
+      const result=await command('Page.captureScreenshot',{format:'png',captureBeyondViewport:false,fromSurface:true});
+      const bytes=Uint8Array.from(atob(result.data),c=>c.charCodeAt(0));
+      const bitmap=await createImageBitmap(new Blob([bytes],{type:'image/png'}));
+      try{
+        const sx=bitmap.width/view.width,sy=bitmap.height/view.height;
+        if(Math.abs(sx-2)>.05||Math.abs(sy-2)>.05)throw Error('截图窗口像素比例发生变化，请保持窗口大小后重试');
+        context.drawImage(bitmap,slice.x*sx,slice.y*sy,slice.width*sx,slice.height*sy,0,offset*2,slice.width*2,slice.height*2);
+        const sample=new OffscreenCanvas(80,Math.max(1,Math.round(slice.height/slice.width*80)));
+        const sc=sample.getContext('2d',{willReadFrequently:true});
+        sc.drawImage(bitmap,slice.x*sx,slice.y*sy,slice.width*sx,slice.height*sy,0,0,sample.width,sample.height);
+        quality.tiles++;if(mostlyWhite(sc.getImageData(0,0,sample.width,sample.height).data))quality.blankTiles++;
+      }finally{bitmap.close();}
+      offset+=slice.height;
+    }
+    const blob=await canvas.convertToBlob({type:'image/png'});
+    return {blob,quality};
+  }finally{
+    canvas.width=1;canvas.height=1;
   }
-  const blob=await canvas.convertToBlob({type:'image/png'});
-  canvas.width=1;canvas.height=1;
-  return {blob,quality};
 }

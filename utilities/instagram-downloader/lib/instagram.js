@@ -11,6 +11,9 @@ export const STRATEGY = ['graphql'];
 const BACKOFF = [60, 300, 900]; // seconds; escalates on consecutive denials, resets on success
 
 function timeoutSignal(ms) {
+  if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+    return AbortSignal.timeout(ms);
+  }
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   if (timer && typeof timer.unref === 'function') timer.unref();
@@ -20,7 +23,7 @@ function timeoutSignal(ms) {
 export function shortcode(value) {
   let url;
   try { url = new URL(value); } catch { throw new Error('请输入完整的 Instagram 帖子链接。'); }
-  const match = url.pathname.match(/^\/(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
+  const match = url.pathname.match(/^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reel|reels|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
   if (url.protocol !== 'https:' || !['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(url.hostname) || url.username || url.password || url.port || !match) {
     throw new Error('只支持 instagram.com 的帖子链接，请勿粘贴账号主页或分享短链。');
   }
@@ -223,27 +226,33 @@ async function proxyImage(request) {
     return json({error:'照片链接已失效或暂时无法下载，请重新解析帖子。'},502);
   }
   if (Number(response.headers.get('content-length')) > MAX_IMAGE) { await response.body.cancel(); return json({error:'单张照片超过 24 MB。'},413); }
-  // EdgeOne ignores TransformStream's transformer argument, so enforce the
-  // byte limit while explicitly pumping into its supported identity stream.
-  const {readable, writable} = new TransformStream();
-  const reader = response.body.getReader(), writer = writable.getWriter();
-  async function pump() {
-    let received = 0;
-    try {
-      while (true) {
-        const {done, value} = await reader.read(); if (done) break;
+  const reader = response.body.getReader();
+  let received = 0;
+  const readable = new ReadableStream({
+    async pull(controller) {
+      try {
+        const {done, value} = await reader.read();
+        if (done) {
+          controller.close();
+          return;
+        }
         received += value.byteLength;
-        if (received > MAX_IMAGE) throw new Error('Photo too large');
+        if (received > MAX_IMAGE) {
+          await reader.cancel().catch(() => {});
+          controller.error(new Error('Photo too large'));
+          return;
+        }
         const bytes = ArrayBuffer.isView(value) ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array(value);
-        await writer.write(bytes);
+        controller.enqueue(bytes);
+      } catch (error) {
+        await reader.cancel().catch(() => {});
+        controller.error(error);
       }
-      await writer.close();
-    } catch (error) {
+    },
+    async cancel() {
       await reader.cancel().catch(() => {});
-      await writer.abort(error).catch(() => {});
-    }
-  }
-  pump().catch(() => {});
+    },
+  });
   const headers = {'Content-Type':type, 'Cache-Control':'private, max-age=300', 'X-Content-Type-Options':'nosniff', 'Cross-Origin-Resource-Policy':'same-origin'};
   return new Response(readable,{headers});
 }

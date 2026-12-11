@@ -9,7 +9,7 @@ class OpenCliError(RuntimeError):
     pass
 
 
-@dataclass(slots=True)
+@dataclass
 class OpenCliBackend:
     fmt: str = "yaml"
     timeout: int = 120
@@ -26,19 +26,19 @@ class OpenCliBackend:
         return "opencli 已在 PATH 中。请确保 Chrome 已打开并登录小红书。"
 
     def search(self, query: str) -> str:
-        return self._run(["opencli", "xiaohongshu", "search", query, "-f", self.fmt])
+        return self._run(["opencli", "xiaohongshu", "search", "-f", self.fmt, "--", query])
 
     def note(self, note_url: str) -> str:
-        return self._run(["opencli", "xiaohongshu", "note", note_url, "-f", self.fmt])
+        return self._run(["opencli", "xiaohongshu", "note", "-f", self.fmt, "--", note_url])
 
     def comments(self, note_id: str) -> str:
-        return self._run(["opencli", "xiaohongshu", "comments", note_id, "-f", self.fmt])
+        return self._run(["opencli", "xiaohongshu", "comments", "-f", self.fmt, "--", note_id])
 
     def feed(self) -> str:
         return self._run(["opencli", "xiaohongshu", "feed", "-f", self.fmt])
 
     def user(self, user_id: str) -> str:
-        return self._run(["opencli", "xiaohongshu", "user", user_id, "-f", self.fmt])
+        return self._run(["opencli", "xiaohongshu", "user", "-f", self.fmt, "--", user_id])
 
     def _run(self, args: list[str]) -> str:
         if not self.available():

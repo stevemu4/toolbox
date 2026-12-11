@@ -128,3 +128,11 @@ test('known carousel cover without its child list is never a complete single pho
  const html='<script type="application/json">'+JSON.stringify({shortcode_media:{shortcode:'AAA',__typename:'GraphSidecar',display_url:'https://scontent.cdninstagram.com/cover.jpg',dimensions:{width:100,height:100}}})+'</script>';
  assert.equal(mediaFromHTML(html,'AAA'),null);
 });
+test('complete=null candidate outranks truncated complete=false candidate even with fewer items', () => {
+  const validUnknownTotal = { code: 'RANK', media_type: 8, carousel_media: [photo(1), photo(2)] };
+  const brokenLarger = { code: 'RANK', media_type: 8, carousel_media_count: 6, carousel_media: [photo(1), photo(2), photo(3)] };
+  const html = `<script type="application/json">${JSON.stringify(brokenLarger)}</script><script type="application/json">${JSON.stringify(validUnknownTotal)}</script>`;
+  const r = mediaFromHTML(html, 'RANK');
+  assert.equal(r.complete, null);
+  assert.equal(r.photos.length, 2);
+});

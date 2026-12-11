@@ -1,8 +1,16 @@
 import type { RouterData, ListContext, Options } from "../types.js";
 import { get } from "../utils/getData.js";
 
+const typeMap: Record<string, string> = {
+  hot: "最热主题",
+  latest: "最新主题",
+};
+
 export const handleRoute = async (c: ListContext, noCache: boolean) => {
   const type = c.req.query("type") || "hot";
+  if (!Object.hasOwn(typeMap, type)) {
+    throw Object.assign(new Error("Invalid type parameter"), { status: 400 });
+  }
   const listData = await getList({ type }, noCache);
   const routeData: RouterData = {
     name: "v2ex",
@@ -11,10 +19,7 @@ export const handleRoute = async (c: ListContext, noCache: boolean) => {
     params: {
       type: {
         name: "榜单分类",
-        type: {
-          hot: "最热主题",
-          latest: "最新主题",
-        },
+        type: typeMap,
       },
     },
     link: "https://www.v2ex.com/",

@@ -8,19 +8,56 @@ if(!lock){document.getElementById('state').textContent='另一个采集运行页
 let state={batches:[]},active=null,stopping=false;
 const gate=createInteractionGate();
 const delay=ms=>new Promise(r=>setTimeout(r,ms));
+function compactArchiveState(snapshot){
+  const copy=structuredClone(snapshot);
+  for(const b of copy.batches||[]){
+    for(const j of b.jobs||[]){
+      if(j.imageCheck&&(j.imageCheck.images||j.imageCheck.decorative)){
+        j.imageCheck={
+          total:j.imageCheck.total||0,missing:j.imageCheck.missing||0,
+          backgroundCount:j.imageCheck.backgroundCount||0,svgImageCount:j.imageCheck.svgImageCount||0,
+          decorativeTotal:j.imageCheck.decorativeTotal??0,decorativeMissing:j.imageCheck.decorativeMissing||0,
+        };
+      }
+    }
+  }
+  return copy;
+}
 let writes=Promise.resolve();
-const save=async()=>{document.getElementById('state').textContent=active?`${active.id}\n${active.jobs.map(j=>`${j.title||j.url}\n${j.message}`).join('\n\n')}`:'当前没有运行中的任务。可回到网页开始。';const snapshot=structuredClone(state);writes=writes.catch(()=>{}).then(()=>chrome.storage.local.set({archiveState:snapshot}));await writes;};
+const save=async()=>{
+  document.getElementById('state').textContent=active?`${active.id}\n${active.jobs.map(j=>`${j.title||j.url}\n${j.message}`).join('\n\n')}`:'当前没有运行中的任务。可回到网页开始。';
+  const snapshot=compactArchiveState(state);
+  writes=writes.catch(()=>{}).then(async()=>{
+    try{
+      await chrome.storage.local.set({archiveState:snapshot});
+    }catch(error){
+      // Recover from quota pressure by pruning downloaded history batches and retrying once.
+      const trimmed={...snapshot,batches:snapshot.batches.filter((b,i)=>i<5||(b.archiveMode==='zip'&&b.package?.status!=='downloaded'))};
+      if(trimmed.batches.length<snapshot.batches.length){
+        await chrome.storage.local.set({archiveState:trimmed});
+        state.batches=trimmed.batches;
+        return;
+      }
+      throw error;
+    }
+  });
+  await writes;
+};
 const archiveStore=createArchiveStore();
 const archive=createArchiveManager({store:archiveStore,downloads:chrome.downloads,onChange:()=>save(),save:(blob,filename,onStarted)=>createCapture({options:{},isStopping:()=>false,update:save}).saveBlob(blob,filename,onStarted)});
 const ready=(async()=>{
-  const old=await chrome.storage.local.get('archiveState');
-  state=old.archiveState||state;
-  for(const b of state.batches)if(['running','stopping'].includes(b.status)){
-    b.status='interrupted';b.message='上次采集中断，请重试未完成项目';
-    for(const j of b.jobs)if(['running','queued','waiting'].includes(j.status)){j.status='stopped';j.message='采集页关闭或 Chrome 退出，可重试';if(j.interaction){j.interaction.state='interrupted';delete j.interaction.token;}}
+  try{
+    const old=await chrome.storage.local.get('archiveState');
+    state=old.archiveState||state;
+    for(const b of state.batches)if(['running','stopping'].includes(b.status)){
+      b.status='interrupted';b.message='上次采集中断，请重试未完成项目';
+      for(const j of b.jobs)if(['running','queued','waiting'].includes(j.status)){j.status='stopped';j.message='采集页关闭或 Chrome 退出，可重试';if(j.interaction){j.interaction.state='interrupted';delete j.interaction.token;}}
+    }
+    for(const b of state.batches)if(b.archiveMode==='zip'){try{await archive.recover(b);}catch(e){b.message='恢复临时 ZIP 失败：'+e.message;}}
+    await save().catch(e=>{document.getElementById('state').textContent='初始化保存状态失败：'+e.message;});
+  }catch(e){
+    document.getElementById('state').textContent='读取状态失败：'+e.message;
   }
-  for(const b of state.batches)if(b.archiveMode==='zip'){try{await archive.recover(b);}catch(e){b.message='恢复临时 ZIP 失败：'+e.message;}}
-  await save();
 })();
 async function runBatch(b){
   let blank,windowId,api;

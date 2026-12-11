@@ -1,6 +1,8 @@
-import { createHash, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 
 const DAY = 86400000;
+const AUTH_WINDOW_MS = 5 * 60 * 1000;
+const AUTH_MAX_FAILURES = 10;
 export const instagramOrigin = 'https://instagram-photo-test-fiora.stevemu4.chatgpt.site';
 const instagramMetrics = { instagram_parse_start: 'parseStarted', instagram_parse_success: 'parseSucceeded', instagram_parse_failed: 'parseFailed', instagram_parse_cancel: 'parseCancelled', instagram_download_start: 'downloadStarted', instagram_download_ready: 'downloadReady', instagram_download_failed: 'downloadFailed', instagram_download_cancel: 'downloadCancelled' };
 const emptyInstagram = () => Object.fromEntries([...Object.values(instagramMetrics), 'photosFound', 'photosReady'].map(k => [k, 0]));
@@ -12,6 +14,61 @@ const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const hash = text => createHash('sha256').update(text).digest('hex');
 export const dayKey = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+
+export function hashAdminSecret(secret) {
+  const salt = randomBytes(16).toString('hex');
+  const derived = scryptSync(secret, salt, 32).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+export function isConfiguredAdminHash(value) {
+  if (typeof value !== 'string') return false;
+  return /^[a-f0-9]{64}$/.test(value) || /^scrypt\$[a-f0-9]{32}\$[a-f0-9]{64}$/.test(value);
+}
+
+function verifyAdminSecret(candidate, expected) {
+  if (!isConfiguredAdminHash(expected) || !candidate) return false;
+  if (expected.startsWith('scrypt$')) {
+    const [, salt, keyHex] = expected.split('$');
+    const derived = scryptSync(candidate, salt, 32);
+    const target = Buffer.from(keyHex, 'hex');
+    return derived.length === target.length && timingSafeEqual(derived, target);
+  }
+  const hashed = Buffer.from(hash(candidate));
+  const target = Buffer.from(expected);
+  return hashed.length === target.length && timingSafeEqual(hashed, target);
+}
+
+async function listBounded(store, prefix, maxKeys) {
+  const blobs = [];
+  let cursor;
+  let truncated = false;
+  while (blobs.length < maxKeys + 1) {
+    const remaining = maxKeys + 1 - blobs.length;
+    const page = await store.list({
+      prefix,
+      limit: remaining,
+      consistency: 'strong',
+      ...(cursor ? { cursor } : {}),
+    });
+    const batch = Array.isArray(page?.blobs) ? page.blobs : [];
+    for (const item of batch) {
+      blobs.push(item);
+      if (blobs.length >= maxKeys + 1) break;
+    }
+    const next = page?.cursor || page?.nextCursor || (page?.hasMore ? page?.lastKey : null);
+    if (!next || next === cursor || !batch.length) {
+      if (page?.hasMore || page?.truncated) truncated = true;
+      break;
+    }
+    cursor = next;
+  }
+  if (blobs.length > maxKeys) {
+    truncated = true;
+    blobs.length = maxKeys;
+  }
+  return { blobs, truncated };
+}
 
 export function publicOrigin(request) {
   // EdgeOne's Node adapter supplies the public hostname separately from its internal URL.
@@ -30,19 +87,32 @@ async function boundedBody(request) {
     return JSON.parse(request._rawBodyBuffer.toString('utf8'));
   }
   const reader = request.body?.getReader?.();
-  if (!reader) throw new Error('body');
-  let size = 0, text = ''; const decoder = new TextDecoder();
-  try {
-    while (true) {
-      const { done, value } = await reader.read(); if (done) break;
-      size += value.byteLength; if (size > 8192) throw new Error('body');
-      text += decoder.decode(value, { stream: true });
-    }
-    return JSON.parse(text + decoder.decode());
-  } finally { await reader.cancel().catch(() => {}); }
+  if (reader) {
+    let size = 0, text = ''; const decoder = new TextDecoder();
+    try {
+      while (true) {
+        const { done, value } = await reader.read(); if (done) break;
+        size += value.byteLength; if (size > 8192) throw new Error('body');
+        text += decoder.decode(value, { stream: true });
+      }
+      return JSON.parse(text + decoder.decode());
+    } finally { await reader.cancel().catch(() => {}); }
+  }
+  if (typeof request.text === 'function') {
+    const text = await request.text();
+    if (Buffer.byteLength(text, 'utf8') > 8192) throw new Error('body');
+    return JSON.parse(text);
+  }
+  if (request.body && typeof request.body === 'object' && !Array.isArray(request.body)) {
+    const serialized = JSON.stringify(request.body);
+    if (Buffer.byteLength(serialized, 'utf8') > 8192) throw new Error('body');
+    return JSON.parse(serialized);
+  }
+  throw new Error('body');
 }
 
 export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
+  const authFailures = [];
   return async request => {
     const url = new URL(request.url);
     const expected = publicOrigin(request), origin = request.headers.get('origin');
@@ -76,8 +146,28 @@ export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
         if (body.events.some(e => !e || !types.has(e.type) || !Object.hasOwn(paths, e.path) || !uuid.test(e.id) || !Number.isFinite(e.at) || e.at < timestamp - DAY || e.at > timestamp + 60000 || (sites && e.path !== '/instagram/') || (e.type.startsWith('speed_') && e.path !== '/network/') || (Object.hasOwn(instagramMetrics, e.type) && e.path !== '/instagram/') || (countType(e.type) && (!Number.isInteger(e.photos) || e.photos < 0 || e.photos > (e.type === 'instagram_parse_success' ? 100 : 1000))) || (!countType(e.type) && e.photos !== undefined))) return reply({ error: '事件无效' }, 400);
         // Store only an irreversible browser ID and allowlisted event fields. Never store IPs, URLs, referrers or speed results.
         const visitor = hash('toolbox-analytics-v1:' + body.visitor).slice(0, 32);
-        const count = await store.list({ prefix: `events/${dayKey(timestamp)}/${visitor}/`, limit: 201, consistency: 'strong' });
-        if (count.blobs.length >= 200) return reply({ error: '今日统计已达到上限' }, 429);
+        // Enforce the 200-event daily cap against every Shanghai day partition targeted by this batch.
+        const eventsByDay = new Map();
+        for (const e of body.events) {
+          const day = dayKey(Math.min(timestamp, e.at));
+          const list = eventsByDay.get(day) || [];
+          list.push(e);
+          eventsByDay.set(day, list);
+        }
+        for (const [day, dayEvents] of eventsByDay) {
+          const existing = await listBounded(store, `events/${day}/${visitor}/`, 200);
+          if (existing.truncated || existing.blobs.length >= 200) return reply({ error: '今日统计已达到上限' }, 429);
+          const existingKeys = new Set(existing.blobs.map(b => b.key));
+          let newlyAdded = 0;
+          for (const e of dayEvents) {
+            const key = `events/${day}/${visitor}/${e.type}/${paths[e.path]}/${e.id}`;
+            if (!existingKeys.has(key)) {
+              existingKeys.add(key);
+              newlyAdded++;
+            }
+          }
+          if (existing.blobs.length + newlyAdded > 200) return reply({ error: '今日统计已达到上限' }, 429);
+        }
         await Promise.all(body.events.map(async e => {
           const key = `events/${dayKey(Math.min(timestamp, e.at))}/${visitor}/${e.type}/${paths[e.path]}/${e.id}`;
           // Keep the original immutable event key: retried IDs cannot change photo counts.
@@ -87,22 +177,27 @@ export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
         return reply({ ok: true });
       }
       if (url.pathname === '/api/analytics/report' && request.method === 'GET') {
-        if (!/^[a-f0-9]{64}$/.test(adminHash || '')) return json({ error: '统计看板尚未配置' }, 503);
+        if (!isConfiguredAdminHash(adminHash)) return json({ error: '统计看板尚未配置' }, 503);
+        const timestamp = now();
+        while (authFailures.length && authFailures[0] <= timestamp - AUTH_WINDOW_MS) authFailures.shift();
+        if (authFailures.length >= AUTH_MAX_FAILURES) return json({ error: '尝试次数过多，请稍后再试' }, 429);
         const token = request.headers.get('authorization') || '';
-        const candidate = hash(token.startsWith('Bearer ') ? token.slice(7) : '');
-        if (!timingSafeEqual(Buffer.from(candidate), Buffer.from(adminHash))) return json({ error: '查看密码不正确' }, 401);
+        const secret = token.startsWith('Bearer ') ? token.slice(7) : '';
+        if (!verifyAdminSecret(secret, adminHash)) {
+          authFailures.push(timestamp);
+          return json({ error: '查看密码不正确' }, 401);
+        }
         const days = Number(url.searchParams.get('days') || '7');
         if (![1, 7, 30].includes(days)) return json({ error: '时间范围无效' }, 400);
-        const timestamp = now();
         const daily = Array.from({ length: days }, (_, i) => ({ date: dayKey(timestamp - (days - 1 - i) * DAY), visitors: new Set(), pageviews: 0, starts: 0, completed: 0, failed: 0, cancelled: 0, instagram: emptyInstagram() }));
         const photoReads = [];
         const unique = new Set(), pages = new Map(); let partial = false;
         // Cap report work; an explicit partial flag prevents a large site appearing to have exact totals.
         for (let i = 0; i < daily.length; i += 4) {
           await Promise.all(daily.slice(i, i + 4).map(async row => {
-            const { blobs } = await store.list({ prefix: `events/${row.date}/`, limit: 10001, consistency: 'strong' });
-            if (blobs.length > 10000) partial = true;
-            for (const { key } of blobs.slice(0, 10000)) {
+            const { blobs, truncated } = await listBounded(store, `events/${row.date}/`, 10000);
+            if (truncated) partial = true;
+            for (const { key } of blobs) {
               const [, , visitor, type, page] = key.split('/');
               if (!types.has(type) || !names[page]) continue;
               if (type === 'pageview') {
@@ -121,10 +216,11 @@ export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
         const reads = photoReads.slice(0, 1000); let next = 0;
         await Promise.all(Array.from({ length: Math.min(8, reads.length) }, async () => {
           while (next < reads.length) {
-            const {key, row, type} = reads[next++];
+            const { key, row, type } = reads[next++];
             try {
-              const value = await store.get(key, {type:'json', consistency:'strong'});
-              if (!Number.isInteger(value?.photos) || value.photos < 0 || value.photos > 1000) { partial = true; continue; }
+              const value = await store.get(key, { type: 'json', consistency: 'strong' });
+              const maxPhotos = type === 'instagram_parse_success' ? 100 : 1000;
+              if (!Number.isInteger(value?.photos) || value.photos < 0 || value.photos > maxPhotos) { partial = true; continue; }
               row.instagram[type === 'instagram_parse_success' ? 'photosFound' : 'photosReady'] += value.photos;
             } catch { partial = true; }
           }

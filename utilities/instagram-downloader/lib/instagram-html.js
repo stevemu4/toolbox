@@ -85,16 +85,22 @@ function best(candidates) {
 // Modern page candidates expose URLs without dimensions. Rank only the
 // supplied URLs: unscaled CDN variants use original dimensions; scaled variants
 // use their declared transform bound. Never rewrite CDN signatures.
+function safeImageURL(url) {
+  try { return imageURL(url); } catch { return null; }
+}
+
 function pageCandidates(item) {
   return (item.image_versions2?.candidates || []).map(c=>{
     if(c.width>0 && c.height>0) return c;
     if(!c.url || !(item.original_width>0 && item.original_height>0))return c;
-    const u=new URL(imageURL(c.url));const transform=u.searchParams.get('stp')||'';
+    const valid=safeImageURL(c.url);
+    if(!valid)return null;
+    const u=new URL(valid);const transform=u.searchParams.get('stp')||'';
     const match=transform.match(/(?:^|_)[spw](\d+)x(\d+)(?:_|$)/);
     if(!match && !/^dst-/.test(transform))return c;
     const ratio=match?Math.min(1,Number(match[1])/item.original_width,Number(match[2])/item.original_height):1;
     return {...c,width:Math.round(item.original_width*ratio),height:Math.round(item.original_height*ratio),dimensionsSource:match?'transform':'original'};
-  });
+  }).filter(Boolean);
 }
 
 // Shape A: v1 API item (same as GraphQL xdt_api__v1__media__shortcode__web_info.items[0]).
@@ -107,7 +113,7 @@ export function fromV1Item(post, code) {
     if (item.media_type !== 1) return;
     const sized = best(pageCandidates(item));
     const b = sized || (item.display_uri && item.original_width>0 && item.original_height>0 ? {url:item.display_uri,width:item.original_width,height:item.original_height}:null);
-    if (b) photos.push({index: i + 1, width: b.width, height: b.height, url: imageURL(b.url),dimensionsSource:sized?.dimensionsSource|| (sized?'candidate':'original')});
+    if (b) photos.push({index: i + 1, width: b.width, height: b.height, url: imageURL(b.url), dimensionsSource:sized?.dimensionsSource|| (sized?'candidate':'original')});
     else photos.push({index: i + 1, missing: true});
   });
   return {shape: 'v1', author: post.user?.username || '', isPrivate:typeof post.user?.is_private==='boolean'?post.user.is_private:null, declaredCount: post.media_type === 8 ? (post.carousel_media_count ?? null) : 1, mediaCount: media.length, photos, skippedVideos: media.filter(m => m.media_type === 2).length};
@@ -155,7 +161,8 @@ export function mediaFromHTML(html, code) {
   }
   const parsed = attempts.filter(([, r]) => r).map(([source, r]) => ({source, ...r,
     complete: r.photos.every(p => !p.missing) && (r.declaredCount == null ? null : Number.isInteger(r.declaredCount) && r.declaredCount === r.mediaCount)}));
-  // Prefer a complete result with the most media; fall back to the largest partial one.
-  parsed.sort((a, b) => (b.complete - a.complete) || (b.mediaCount - a.mediaCount));
+  // Prefer complete=true > complete=null (unknown total) > complete=false (known truncation).
+  const rank = v => (v === true ? 2 : v === null ? 1 : 0);
+  parsed.sort((a, b) => (rank(b.complete) - rank(a.complete)) || (b.mediaCount - a.mediaCount));
   return parsed[0] || null;
 }

@@ -15,6 +15,7 @@ let format, pcm;
 for (let offset = 12; offset + 8 <= source.length;) {
   const name = source.toString('ascii', offset, offset + 4);
   const size = source.readUInt32LE(offset + 4);
+  if (offset + 8 + size > source.length) throw new Error('Truncated WAV chunk: ' + name);
   const data = source.subarray(offset + 8, offset + 8 + size);
   if (name === 'fmt ') format = data;
   if (name === 'data') pcm = data;
@@ -28,7 +29,7 @@ if (!pcmFormat || !pcm || format.readUInt16LE(14) !== 16) {
 const channels = format.readUInt16LE(2);
 const rate = format.readUInt32LE(4);
 if (channels !== 2 || rate !== 48000) throw new Error('Expected stereo 48 kHz');
-const sourceFrames = pcm.length / (2 * channels);
+const sourceFrames = Math.floor(pcm.length / (2 * channels));
 const duration = globalThis.MOTION.chapters.at(-1).new;
 const frames = Math.round(duration * rate);
 const bar = 4 * 60 / 132;
@@ -36,9 +37,15 @@ const bar = 4 * 60 / 132;
 const cut = Math.round(28 * bar * rate);
 const repeatFrom = Math.round(4 * bar * rate);
 const crossfade = Math.round(.018 * rate);
+if (sourceFrames < cut) {
+  throw new Error(`reference_audio.wav 长度不足（需要至少 ${(cut / rate).toFixed(2)} 秒，实际 ${(sourceFrames / rate).toFixed(2)} 秒）`);
+}
 const musicFrames = cut + sourceFrames - repeatFrom;
 const gain = 10 ** (.75 / 20);
-const sample = (frame, channel) => pcm.readInt16LE((frame * channels + channel) * 2) / 32768;
+const sample = (frame, channel) => {
+  if (frame < 0 || frame >= sourceFrames) return 0;
+  return pcm.readInt16LE((frame * channels + channel) * 2) / 32768;
+};
 const output = Buffer.alloc(44 + frames * channels * 2);
 output.write('RIFF', 0); output.writeUInt32LE(output.length - 8, 4);
 output.write('WAVEfmt ', 8); output.writeUInt32LE(16, 16);
@@ -71,6 +78,7 @@ for (let i = 0; i < frames; i++) {
 if (clipped) throw new Error(`Clipped samples: ${clipped}`);
 const filename = process.argv[2] || fileURLToPath(new URL('./A_music.wav', import.meta.url));
 writeFileSync(filename, output);
+const rms = energy / (frames * channels);
 console.log(JSON.stringify({ filename, duration, rate, channels, bpm: 132,
   spliceAt: cut / rate, repeatFrom: repeatFrom / rate, musicEnd: musicFrames / rate,
-  peakDBFS: 20 * Math.log10(peak), rmsDBFS: 10 * Math.log10(energy / (frames * channels)), clipped }, null, 2));
+  peakDBFS: peak > 0 ? 20 * Math.log10(peak) : null, rmsDBFS: rms > 0 ? 10 * Math.log10(rms) : null, clipped }, null, 2));

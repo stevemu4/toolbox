@@ -13,6 +13,9 @@ const typeMap: Record<string, string> = {
 
 export const handleRoute = async (c: ListContext, noCache: boolean) => {
   const type = c.req.query("type") || "rising";
+  if (!Object.hasOwn(typeMap, type)) {
+    throw Object.assign(new Error("Invalid type parameter"), { status: 400 });
+  }
   const listData = await getList(noCache, type);
   const routeData: RouterData = {
     name: "weread",

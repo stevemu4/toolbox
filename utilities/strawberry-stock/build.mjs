@@ -6,6 +6,4 @@ let html=fs.readFileSync(path.join(root,'src/index.html'),'utf8');
 for(const [marker,file] of [['/*STYLE*/','style.css'],['/*MODEL*/','model.js'],['/*UI*/','ui.js']])html=html.replace(marker,()=>fs.readFileSync(path.join(root,'src',file),'utf8'));
 fs.mkdirSync(path.join(root,'dist'),{recursive:true});
 fs.writeFileSync(path.join(root,'dist/index.html'),html);
-const output=path.resolve(root,'../../outputs/草莓系列备货看板.html');
-if(fs.existsSync(path.dirname(output)))fs.writeFileSync(output,html);
 console.log('Built '+path.join(root,'dist/index.html'));

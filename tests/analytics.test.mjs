@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID, createHash } from 'node:crypto';
-import { makeAnalytics, dayKey, publicOrigin } from '../server/analytics.mjs';
+import { makeAnalytics, dayKey, publicOrigin, hashAdminSecret } from '../server/analytics.mjs';
+import { adminHash as defaultAdminHash } from '../server/analytics-config.mjs';
 const time = Date.parse('2026-10-15T10:00:00Z'), secret = 'test-secret';
 function setup() {
   const data = new Map();
@@ -57,4 +58,69 @@ test('wechat pageview counts without retaining article links or titles',async()=
  assert.equal(report.pages.find(p=>p.path==='/wechat/').pageviews,1);
  assert(!JSON.stringify([...t.data]).includes('private'));
  assert.equal((await t.collect(visitor,[e('pageview','/wechat/?article=private')])).status,400);
+});
+
+test('cross-day event quota cannot be bypassed with yesterday timestamps', async () => {
+  const t = setup(), visitor = randomUUID();
+  const yesterdayAt = time - 20 * 3600000;
+  for (let i = 0; i < 10; i++) {
+    const res = await t.collect(visitor, Array.from({ length: 20 }, () => e('pageview', '/', yesterdayAt)));
+    assert.equal(res.status, 200);
+  }
+  const blocked = await t.collect(visitor, [e('pageview', '/', yesterdayAt)]);
+  assert.equal(blocked.status, 429);
+});
+
+test('scrypt admin hash, fail-closed default config, and brute-force throttle work', async () => {
+  assert.equal(defaultAdminHash, '');
+  const data = new Map();
+  const store = {
+    async list({ prefix, limit = Infinity }) {
+      return { blobs: [...data.keys()].filter(k => k.startsWith(prefix)).sort().slice(0, limit).map(key => ({ key })) };
+    },
+    async set(k, v) { data.set(k, v); },
+  };
+  let clock = time;
+  const scryptHash = hashAdminSecret('strong-passphrase-123');
+  const api = makeAnalytics(store, { adminHash: scryptHash, now: () => clock });
+  const ok = await api(new Request('https://tools.auspex-ai.cn/api/analytics/report?days=1', {
+    headers: { Authorization: 'Bearer strong-passphrase-123' },
+  }));
+  assert.equal(ok.status, 200);
+  for (let i = 0; i < 10; i++) {
+    const bad = await api(new Request('https://tools.auspex-ai.cn/api/analytics/report?days=1', {
+      headers: { Authorization: 'Bearer wrong' },
+    }));
+    assert.equal(bad.status, 401);
+  }
+  const throttled = await api(new Request('https://tools.auspex-ai.cn/api/analytics/report?days=1', {
+    headers: { Authorization: 'Bearer strong-passphrase-123' },
+  }));
+  assert.equal(throttled.status, 429);
+  clock += 5 * 60 * 1000 + 1;
+  const recovered = await api(new Request('https://tools.auspex-ai.cn/api/analytics/report?days=1', {
+    headers: { Authorization: 'Bearer strong-passphrase-123' },
+  }));
+  assert.equal(recovered.status, 200);
+});
+
+test('report traverses paginated store.list cursors without silent truncation', async () => {
+  const keys = Array.from({ length: 5 }, (_, i) => `events/${dayKey(time)}/v${i}/pageview/home/${randomUUID()}`);
+  const store = {
+    async list({ prefix, cursor }) {
+      const matching = keys.filter(k => k.startsWith(prefix));
+      const start = cursor ? Number(cursor) : 0;
+      const slice = matching.slice(start, start + 2).map(key => ({ key }));
+      const next = start + 2 < matching.length ? String(start + 2) : null;
+      return { blobs: slice, cursor: next, hasMore: !!next };
+    },
+  };
+  const api = makeAnalytics(store, { adminHash: hashAdminSecret('pw'), now: () => time });
+  const res = await api(new Request('https://tools.auspex-ai.cn/api/analytics/report?days=1', {
+    headers: { Authorization: 'Bearer pw' },
+  }));
+  const report = await res.json();
+  assert.equal(report.totals.pageviews, 5);
+  assert.equal(report.totals.visitors, 5);
+  assert.equal(report.partial, false);
 });

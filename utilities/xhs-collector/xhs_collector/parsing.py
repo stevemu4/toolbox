@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 import re
 from collections.abc import Iterable
 from typing import Any
@@ -16,14 +17,20 @@ def parse_backend_output(raw: str, fmt: str) -> Any:
         return None
 
     if fmt == "json":
-        return json.loads(text)
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"后端返回的 JSON 无法解析：{exc}") from exc
 
     if fmt == "yaml":
         try:
             import yaml  # type: ignore
         except ImportError:
             return {"raw_text": raw, "urls": URL_RE.findall(raw)}
-        return yaml.safe_load(text)
+        try:
+            return yaml.safe_load(text)
+        except Exception as exc:
+            raise ValueError(f"后端返回的 YAML 无法解析：{exc}") from exc
 
     return {"raw_text": raw, "urls": URL_RE.findall(raw)}
 
@@ -111,13 +118,16 @@ def to_int(value: Any) -> int | None:
     if isinstance(value, int):
         return value
     if isinstance(value, float):
-        return int(value)
+        return round(value) if math.isfinite(value) else None
     text = str(value).strip().replace(",", "")
     multiplier = 1
     if text.endswith("万"):
         multiplier = 10000
         text = text[:-1]
     try:
-        return int(float(text) * multiplier)
-    except ValueError:
+        parsed = float(text)
+        if not math.isfinite(parsed):
+            return None
+        return round(parsed * multiplier)
+    except (ValueError, OverflowError):
         return None

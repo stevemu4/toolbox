@@ -3,8 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
+    "sync": "node scripts/sync.mjs",
+    "check:sync": "node scripts/sync.mjs --check",
     "build": "node scripts/build.mjs",
-    "test": "node tests/route-test.cjs && node --test tests/analytics.test.mjs tests/analytics-client.test.mjs tests/instagram-analytics.test.mjs",
+    "test": "node scripts/sync.mjs --check && node tests/route-test.cjs && node --test tests/analytics.test.mjs tests/analytics-client.test.mjs tests/instagram-analytics.test.mjs tests/frontend.test.mjs && node --test wechat-source/tests/capture.test.mjs wechat-source/tests/core.test.mjs wechat-source/tests/interaction.test.mjs wechat-source/tests/media.test.mjs wechat-source/tests/viewport.test.mjs wechat-source/tests/workspace.test.mjs && node --test utilities/instagram-downloader/tests/*.test.mjs && node utilities/strawberry-stock/tests/test_model.cjs && node utilities/strawberry-stock/tests/test_ui.cjs",
     "dev": "node scripts/dev.mjs"
   },
   "dependencies": {

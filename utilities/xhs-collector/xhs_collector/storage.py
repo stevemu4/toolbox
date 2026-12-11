@@ -24,12 +24,21 @@ CSV_FIELDS = [
 ]
 
 
+def safe_csv_cell(value: object) -> object:
+    if not isinstance(value, str):
+        return value
+    stripped = value.lstrip(" ")
+    if stripped and stripped[0] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def append_jsonl(path: Path, records: Iterable[CollectorRecord]) -> int:
     ensure_parent(path)
     count = 0
     with path.open("a", encoding="utf-8") as handle:
         for record in records:
-            handle.write(json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True))
+            handle.write(json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True, default=str))
             handle.write("\n")
             count += 1
     return count
@@ -42,7 +51,7 @@ def write_csv(path: Path, records: Iterable[CollectorRecord]) -> int:
         writer = csv.DictWriter(handle, fieldnames=CSV_FIELDS, extrasaction="ignore")
         writer.writeheader()
         for row in rows:
-            writer.writerow(row)
+            writer.writerow({k: safe_csv_cell(v) for k, v in row.items()})
     return len(rows)
 
 

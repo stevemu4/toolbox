@@ -17,6 +17,16 @@ let transferred = 0;
 let graph = [];
 let persistence = true;
 let unsavedRecords = [];
+let uploadPool = null;
+
+function makeNonce() {
+  if (globalThis.crypto?.getRandomValues) {
+    const bytes = new Uint8Array(16);
+    crypto.getRandomValues(bytes);
+    return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  }
+  return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+}
 
 function validIP(ip) {
   if (typeof ip !== 'string') return false;
@@ -77,13 +87,26 @@ function showRoute(route) {
   $('route-detail').textContent = route.detail;
 }
 
-function showIdentity(before, after) {
-  const first = before || after;
-  const last = after || before;
+function showIdentity(before, after, final = false) {
+  if (!before && !after) {
+    $('exit-ip').textContent = '—';
+    $('exit-region').textContent = '—';
+    $('server-colo').textContent = '—';
+    return;
+  }
   const range = (a, b) => a === b ? a : a + ' → ' + b;
-  $('exit-ip').textContent = first ? (sameIP(first.ip, last.ip) ? first.ip : range(first.ip, last.ip)) : '—';
-  $('exit-region').textContent = first ? range(countryName(first.region), countryName(last.region)) : '—';
-  $('server-colo').textContent = first ? range(first.colo, last.colo) : '—';
+  if (!final) {
+    const only = before || after;
+    $('exit-ip').textContent = only.ip;
+    $('exit-region').textContent = countryName(only.region);
+    $('server-colo').textContent = only.colo;
+    return;
+  }
+  const startIP = before?.ip || '未取得';
+  const endIP = after?.ip || '未复核';
+  $('exit-ip').textContent = before && after && sameIP(before.ip, after.ip) ? before.ip : range(startIP, endIP);
+  $('exit-region').textContent = range(before ? countryName(before.region) : '未取得', after ? countryName(after.region) : '未复核');
+  $('server-colo').textContent = range(before?.colo || '未取得', after?.colo || '未复核');
 }
 
 function renderBaseline() {
@@ -183,15 +206,22 @@ function render() {
   }
   for (const h of history) host.append(historyEntry(h));
   if (history.length >= 2) {
+    const refVal = $('reference').value;
+    const candVal = $('candidate').value;
+    const prevRef = refVal !== '' ? history[Number(refVal)]?.date : null;
+    const prevCand = candVal !== '' ? history[Number(candVal)]?.date : null;
+    const keepSelection = prevRef && prevCand && prevRef !== prevCand;
     for (const id of ['reference', 'candidate']) {
       const select = $(id);
+      const savedDate = keepSelection ? (id === 'reference' ? prevRef : prevCand) : null;
       select.replaceChildren();
       history.forEach((h, i) => {
         const option = node('option', timeLabel(h) + ' · ' + (h.label || '未备注') + ' · ' + modeName(h));
         option.value = String(i);
         select.append(option);
       });
-      select.value = id === 'reference' ? '1' : '0';
+      const restoredIndex = savedDate ? history.findIndex(h => h.date === savedDate) : -1;
+      select.value = restoredIndex >= 0 ? String(restoredIndex) : (id === 'reference' ? '1' : '0');
     }
     compareHistory();
   }
@@ -212,7 +242,12 @@ function plot(speed) {
   graph.push(speed);
   if (graph.length > 90) graph.shift();
   const max = Math.max(1, ...graph) * 1.15;
-  const points = graph.map((v, i) => (i ? 'L' : 'M') + (i * 900 / Math.max(1, graph.length - 1)).toFixed(1) + ' ' + (80 - v / max * 70).toFixed(1));
+  if (graph.length === 1) {
+    const y = (80 - graph[0] / max * 70).toFixed(1);
+    $('trace').setAttribute('d', `M0.0 ${y} L6.0 ${y}`);
+    return;
+  }
+  const points = graph.map((v, i) => (i ? 'L' : 'M') + (i * 900 / (graph.length - 1)).toFixed(1) + ' ' + (80 - v / max * 70).toFixed(1));
   $('trace').setAttribute('d', points.join(' '));
 }
 
@@ -250,7 +285,7 @@ async function request(path, signal, options = {}) {
 
 async function readIdentity(signal) {
   try {
-    const result = await request('/cdn-cgi/trace?nonce=' + crypto.randomUUID(), signal);
+    const result = await request('/cdn-cgi/trace?nonce=' + makeNonce(), signal);
     const fields = new URLSearchParams(new TextDecoder().decode(result.body).trim().replace(/\r?\n/g, '&'));
     return { ip: validIP(fields.get('ip')) ? fields.get('ip') : '未知', region: fields.get('loc') || '未知', colo: fields.get('colo') || '未知', date: new Date().toISOString() };
   } catch (e) {
@@ -260,9 +295,16 @@ async function readIdentity(signal) {
 }
 
 function randomData(n) {
-  const data = new Uint8Array(n);
-  for (let i = 0; i < n; i += 65536) crypto.getRandomValues(data.subarray(i, i + 65536));
-  return data;
+  // Reuse a single pre-filled random buffer so upload timing is not skewed by main-thread CSPRNG work.
+  if (!uploadPool || uploadPool.byteLength < n) {
+    const size = Math.max(n, 256000);
+    const next = new Uint8Array(size);
+    const copied = uploadPool ? uploadPool.byteLength : 0;
+    if (uploadPool) next.set(uploadPool, 0);
+    for (let i = copied; i < size; i += 65536) crypto.getRandomValues(next.subarray(i, Math.min(i + 65536, size)));
+    uploadPool = next;
+  }
+  return uploadPool.subarray(0, n);
 }
 
 async function bandwidth(kind, mode, ownerSignal) {
@@ -272,6 +314,8 @@ async function bandwidth(kind, mode, ownerSignal) {
   const abort = () => phase.abort();
   ownerSignal.addEventListener('abort', abort, { once: true });
   if (ownerSignal.aborted) abort();
+  let phaseExpired = false;
+  const phaseTimer = setTimeout(() => { phaseExpired = true; phase.abort(); }, Math.round(mode.seconds * 1000) + 2500);
   graph = [];
   $('trace').setAttribute('d', '');
   const start = performance.now();
@@ -286,9 +330,15 @@ async function bandwidth(kind, mode, ownerSignal) {
     while (!phase.signal.aborted && elapsed() < mode.seconds && allocated < cap) {
       const bytes = Math.min(chunk, cap - allocated);
       allocated += bytes;
-      const path = upload ? '/__up?bytes=' + bytes : '/__down?bytes=' + bytes + '&nonce=' + crypto.randomUUID();
+      const path = upload ? '/__up?bytes=' + bytes : '/__down?bytes=' + bytes + '&nonce=' + makeNonce();
       const options = upload ? { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: randomData(bytes) } : {};
-      const result = await request(path, phase.signal, options);
+      let result;
+      try {
+        result = await request(path, phase.signal, options);
+      } catch (e) {
+        if (phaseExpired && !ownerSignal.aborted) break;
+        throw e;
+      }
       if (upload && Number(result.response.headers.get('cf-meta-upload-bytes')) !== bytes) {
         throw Error('服务端未确认完整上传，请重试');
       }
@@ -314,6 +364,7 @@ async function bandwidth(kind, mode, ownerSignal) {
     await Promise.allSettled(workers);
     throw e;
   } finally {
+    clearTimeout(phaseTimer);
     clearInterval(clock);
     ownerSignal.removeEventListener('abort', abort);
   }
@@ -384,7 +435,7 @@ async function start() {
     const before = await readIdentity(signal);
     showIdentity(before, null);
     status('1 / 3　测量请求延迟');
-    const latencyRequest = () => request('/__down?bytes=0&nonce=' + crypto.randomUUID(), signal);
+    const latencyRequest = () => request('/__down?bytes=0&nonce=' + makeNonce(), signal);
     await latencyRequest();
     const latencies = [];
     for (let i = 0; i < 5; i++) {
@@ -404,7 +455,7 @@ async function start() {
     if (signal.aborted) throw new DOMException('测速已停止', 'AbortError');
     const route = classifyRoute(before, after, testBaseline);
     showRoute(route);
-    showIdentity(before, after);
+    showIdentity(before, after, true);
     const record = {
       date: new Date().toISOString(), mode: modeKey, label, down, up, ping, jitter,
       colo: before?.colo || '未知', ip: before?.ip || '未知', region: before?.region || '未知',

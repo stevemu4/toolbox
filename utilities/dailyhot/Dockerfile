@@ -26,6 +26,9 @@ RUN pnpm prune --production
 # 运行阶段
 FROM base AS runner
 
+WORKDIR /app
+ENV HOST=0.0.0.0
+
 # 创建用户和组
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 hono

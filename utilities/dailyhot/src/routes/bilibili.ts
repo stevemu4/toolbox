@@ -20,6 +20,9 @@ const typeMap: Record<string, string> = {
 
 export const handleRoute = async (c: ListContext, noCache: boolean) => {
   const type = c.req.query("type") || "0";
+  if (!Object.hasOwn(typeMap, type)) {
+    throw Object.assign(new Error("Invalid type parameter"), { status: 400 });
+  }
   const listData = await getList({ type }, noCache);
   const routeData: RouterData = {
     name: "bilibili",
@@ -87,7 +90,7 @@ const getList = async (options: Options, noCache: boolean): Promise<RouterResTyp
       'Sec-Fetch-User': '?1',
       'Upgrade-Insecure-Requests': '1',
     },
-    noCache: false,
+    noCache,
   });
 
   // 是否触发风控
@@ -113,7 +116,7 @@ const getList = async (options: Options, noCache: boolean): Promise<RouterResTyp
   // 采用备用接口
   else {
     logger.info('bilibili 备用接口')
-    const url = `https://api.bilibili.com/x/web-interface/ranking?jsonp=jsonp?rid=${type}&type=all&callback=__jp0`;
+    const url = `https://api.bilibili.com/x/web-interface/ranking?rid=${type}&type=all`;
     const result = await get<BiliResponse>({
       url,
       headers: {
@@ -123,7 +126,7 @@ const getList = async (options: Options, noCache: boolean): Promise<RouterResTyp
       },
       noCache,
     });
-    const list = result.data.data!.list;
+    const list = result.data?.data?.list || [];
     return {
       ...result,
       data: list.map((v) => ({

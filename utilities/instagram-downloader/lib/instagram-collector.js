@@ -69,11 +69,11 @@ export function createCollector({fetcher=fetch, now=Date.now, cacheTTL=300000, c
       }
       break;
     }
-    if(!response.ok){await response.body?.cancel();throw fail('暂时无法读取这个帖子。','UPSTREAM_ERROR',502,{diagnostic:{stage:'public-page',upstreamStatus:response.status}});}
+    if(!response.ok){await response.body?.cancel();throw fail('暂时无法读取这个帖子。','UPSTREAM_ERROR',502,{diagnostic:{stage:'public-'+route,upstreamStatus:response.status}});}
     if(!(response.headers.get('content-type')||'').includes('text/html')){await response.body?.cancel();throw fail('Instagram 返回了非网页内容。','INVALID_RESPONSE');}
     const html=await readText(response), found=mediaFromHTML(html,code);
     if(!found) {
-      if(/LoginAndSignupPage|"loginForm"|challenge_required|checkpoint_required/.test(html))throw deny('LOGIN_REQUIRED',{stage:'public-page',upstreamStatus:200});
+      if(/LoginAndSignupPage|"loginForm"|challenge_required|checkpoint_required/.test(html))throw deny('LOGIN_REQUIRED',{stage:'public-'+route,upstreamStatus:200});
       throw fail('网页里没有找到这个帖子的完整图片数据。','MEDIA_NOT_FOUND',502,{diagnostic:{stage:'public-'+route,upstreamStatus:200,route,markers:htmlMarkers(html)}});
     }
     if(found.complete===false||found.photos.some(p=>p.missing))throw fail('帖子返回的图片不完整。','INCOMPLETE_MEDIA',502);

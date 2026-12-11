@@ -72,18 +72,24 @@ def main(argv: list[str] | None = None) -> int:
         print(backend.doctor())
         return 0 if backend.available() else 2
 
+    if args.timeout <= 0:
+        print("--timeout 必须大于 0。", file=sys.stderr)
+        return 2
+    if getattr(args, "limit", 1) < 0 or getattr(args, "per_keyword", 1) < 0:
+        print("--limit 与 --per-keyword 不能为负数。", file=sys.stderr)
+        return 2
     if args.csv and args.csv.resolve() == args.out.resolve():
         print("JSONL 和 CSV 需要不同的输出文件。", file=sys.stderr)
         return 2
     total = 0
     csv_rows: list[CollectorRecord] = []
     try:
-        batches = keyword_batches(args, backend) if args.command == "batch-search" else [run_command(args, backend)]
+        batches = command_batches(args, backend)
         for records in batches:
             total += append_jsonl(args.out, records)
             if args.csv:
                 csv_rows.extend(records)
-    except (OpenCliError, OSError) as exc:
+    except (OpenCliError, OSError, ValueError) as exc:
         print(f"采集未完成：{exc}。已写入 {total} 条记录到 {args.out}", file=sys.stderr)
         if args.csv and csv_rows:
             try:
@@ -99,6 +105,28 @@ def main(argv: list[str] | None = None) -> int:
             return 1
     print(f"完成：写入 {total} 条记录到 {args.out}")
     return 0
+
+
+def command_batches(args: argparse.Namespace, backend: OpenCliBackend) -> Iterator[list[CollectorRecord]]:
+    if args.command == "batch-search":
+        yield from keyword_batches(args, backend)
+        return
+    if args.command == "search" and args.with_detail:
+        now = iso_now()
+        records = collect_payload(
+            call=lambda: backend.search(args.query),
+            fmt=args.format,
+            source="opencli.search",
+            query=args.query,
+            raw_dir=args.raw_dir,
+            raw_name=safe_name(f"search-{args.query}"),
+        )[: args.limit]
+        stamp(records, now)
+        yield records
+        for detail in iter_details(records, args, backend):
+            yield [detail]
+        return
+    yield run_command(args, backend)
 
 
 def keyword_batches(args: argparse.Namespace, backend: OpenCliBackend) -> Iterator[list[CollectorRecord]]:
@@ -224,12 +252,12 @@ def collect_raw_record(
     return CollectorRecord(kind=kind, source=source, raw=payload)
 
 
-def collect_details(
+def iter_details(
     records: list[CollectorRecord],
     args: argparse.Namespace,
     backend: OpenCliBackend,
-) -> list[CollectorRecord]:
-    details: list[CollectorRecord] = []
+) -> Iterator[CollectorRecord]:
+    count = 0
     for record in records:
         if not record.url:
             continue
@@ -240,14 +268,22 @@ def collect_details(
             source="opencli.note",
             kind="note_detail",
             raw_dir=args.raw_dir,
-            raw_name=safe_name(f"detail-{record.note_id or len(details)}"),
+            raw_name=safe_name(f"detail-{record.note_id or count}"),
         )
         detail.note_id = record.note_id
         detail.url = record.url
         detail.query = record.query
         detail.crawled_at = iso_now()
-        details.append(detail)
-    return details
+        count += 1
+        yield detail
+
+
+def collect_details(
+    records: list[CollectorRecord],
+    args: argparse.Namespace,
+    backend: OpenCliBackend,
+) -> list[CollectorRecord]:
+    return list(iter_details(records, args, backend))
 
 
 def polite_sleep(min_delay: float, jitter: float) -> None:

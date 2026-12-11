@@ -74,7 +74,7 @@ function canonicalPost(value) {
   const message = '请使用完整的 Instagram 帖子链接，暂不支持主页或分享短链。';
   let url;
   try { url = new URL(value); } catch { throw new Error(message); }
-  const match = url.pathname.match(/^\/(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
+  const match = url.pathname.match(/^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
   if (!match || url.protocol !== 'https:' || url.username || url.password || url.port ||
       !['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(url.hostname)) {
     throw new Error(message);
@@ -83,9 +83,9 @@ function canonicalPost(value) {
 }
 
 function extract(text) {
-  const found = text.match(/https?:\/\/[^\s<>\[\]()，]+/gi) || [];
+  const found = text.match(/https?:\/\/[^\s<>\[\]()，。；！？、：”’」』》]+/gi) || [];
   if (!found.length) throw new Error('请先粘贴完整的 Instagram 帖子链接。');
-  const unique = [...new Set(found.map(canonicalPost))];
+  const unique = [...new Set(found.map(raw => canonicalPost(raw.replace(/[.,;]+$/, ''))))];
   if (unique.length > 10) throw new Error('一次最多处理 10 个帖子，请分批粘贴。');
   return unique;
 }
@@ -109,9 +109,15 @@ function receiveLink() {
 
 const proxy = photo => '/api/instagram?image=' + encodeURIComponent(photo.url);
 
-function startBatch(urls) {
+function startBatch(urls, keepExisting = false) {
+  const previous = keepExisting ? new Map(batch.filter(task => task.state === 'done').map(task => [task.url, task])) : new Map();
   $('posts').replaceChildren();
   batch = urls.map(url => {
+    const reused = previous.get(url);
+    if (reused) {
+      $('posts').append(reused.section);
+      return reused;
+    }
     const section = document.createElement('section');
     $('posts').append(section);
     return {url, section, photos: [], state: 'pending'};
@@ -169,6 +175,7 @@ function photoCard(photo, post, task) {
 }
 
 function showPost(task, post) {
+  task.photos = [];
   const heading = document.createElement('div');
   heading.className = 'post-heading';
   const title = document.createElement('strong');
@@ -317,7 +324,8 @@ $('link-form').addEventListener('submit', event => {
     return;
   }
   const same = urls.length === batch.length && urls.every((url, i) => url === batch[i].url);
-  if (!same || batch.every(task => task.state === 'done')) startBatch(urls);
+  if (!same) startBatch(urls, true);
+  else if (batch.every(task => task.state === 'done')) startBatch(urls, false);
   return parsePending();
 });
 $('cancel').addEventListener('click', () => controller?.abort());
@@ -338,13 +346,15 @@ window.addEventListener('pagehide', () => {
 
 // Loopback previews link back to the local directory that opened the tool.
 if (window.location?.hostname === '127.0.0.1' && document.referrer) {
-  const referral = new URL(document.referrer);
-  if (referral.protocol === 'http:' && referral.hostname === '127.0.0.1') {
-    for (const link of document.querySelectorAll('a[href^="https://tools.auspex-ai.cn/"]')) {
-      const current = new URL(link.href);
-      link.href = referral.origin + current.pathname + current.hash;
+  try {
+    const referral = new URL(document.referrer);
+    if (referral.protocol === 'http:' && referral.hostname === '127.0.0.1') {
+      for (const link of document.querySelectorAll('a[href^="https://tools.auspex-ai.cn/"]')) {
+        const current = new URL(link.href);
+        link.href = referral.origin + current.pathname + current.hash;
+      }
     }
-  }
+  } catch { /* Ignore malformed document.referrer values. */ }
 }
 
 // Reserve the actual toolbar height for keyboard focus, including when its controls wrap.

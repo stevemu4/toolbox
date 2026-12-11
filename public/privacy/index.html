@@ -1,17 +1,18 @@
 <!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2efe8">
   <title>隐私与匿名统计 · 轻工具</title><link rel="icon" href="/favicon.svg">
   <link rel="stylesheet" href="/assets/site.css?v=4"><link rel="stylesheet" href="/assets/stats.css?v=4">
 </head>
 <body>
+<a class="skip" href="#privacy-content">跳至正文</a>
 <nav class="nav" aria-label="网站导航"><a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a><a href="/#tools">工具目录</a></nav><div class="ruler" aria-hidden="true"></div>
-<main class="reading">
+<main class="reading" id="privacy-content">
   <header class="page-head"><h1>隐私与匿名统计</h1><p>匿名统计记录页面访问和工具使用结果。下文说明处理文章、照片和测速记录时，各项数据会保存在哪里。</p></header>
   <h2 data-n="01">输入的链接会去哪？</h2>
   <p>首页在浏览器中识别链接。公众号扩展在本机 Chrome 中打开微信原文、提取正文和截图，生成的 ZIP 暂存在扩展中，下载成功后清理。打开原文和图片时，浏览器会向微信及其资源服务发出请求。</p>
-  <p>Instagram 照片工具由独立站点 Sites 托管。点击「读取照片」会把帖子链接交给解析服务，预览和下载照片时也会通过该服务请求图片。</p>
+  <p>Instagram 照片工具由独立站点 Sites 托管。点击「读取照片」会把帖子链接交给解析服务，解析结果（帖子短码、作者名与照片地址）会在下载器后端短暂缓存（最长 1 小时）以减轻上游限流，预览和下载照片时也会通过该服务请求图片。</p>
   <h2 data-n="02">哪些数据参与统计？</h2>
   <p>主站记录页面浏览和测速开始、完成、失败及取消。照片工具记录解析与下载准备的开始和结果，以及找到或准备好的照片数量。“已生成下载”表示触发了浏览器保存，最终文件由浏览器管理。</p>
   <p>每个网站在浏览器保存一个随机标识，每 30 天轮换。统计服务接收标识后保存其哈希、日期、页面类别、事件编号和必要的照片数量。工具站和照片下载站各自计数，同一个人使用两个站点可能计为两名访客。匿名数据保存在工具站的 EdgeOne 服务中，管理者凭密码查看。</p>

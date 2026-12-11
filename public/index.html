@@ -8,7 +8,7 @@
   <meta name="description" content="测量网络连接、下载 Instagram 照片、将公众号文章存档到本机。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/site.css?v=4">
-  <script defer src="/assets/analytics.js?v=3"></script>
+  <script defer src="/assets/analytics.js?v=4"></script>
   <script type="module" src="/assets/home.js?v=4"></script>
 </head>
 <body>
@@ -27,7 +27,7 @@
     <form class="handoff rise d3" id="link-form" hidden>
       <label for="quick-link">通过链接打开</label>
       <div class="input-group">
-        <input type="text" inputmode="url" id="quick-link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192" placeholder="粘贴文章或 Instagram 链接" required aria-describedby="link-message">
+        <input type="text" inputmode="url" id="quick-link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192" placeholder="粘贴文章或 Instagram 链接" aria-describedby="link-message">
         <button type="submit">打开 <span aria-hidden="true">→</span></button>
       </div>
       <span id="link-message" role="status"></span>

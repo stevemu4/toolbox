@@ -13,10 +13,18 @@ async function ensureRunner(){
   }
   throw Error('采集页未就绪，请重新打开扩展');
 }
+async function hasRunner(){
+  const contexts=await chrome.runtime.getContexts({contextTypes:['TAB'],documentUrls:[runnerURL]});
+  return contexts.length>0;
+}
 async function handle(message,sender){
   if(!trusted(sender))throw Error('来源未获允许');
   const m=validate(message);
   if(m.type==='ping')return {ok:true,version:chrome.runtime.getManifest().version,extensionId:chrome.runtime.id};
+  if(m.type==='status' && !(await hasRunner())){
+    const {archiveState}=await chrome.storage.local.get('archiveState');
+    return {ok:true,state:archiveState||{batches:[]},activeId:null};
+  }
   await ensureRunner();
   return await chrome.runtime.sendMessage({...m,target:'runner'});
 }

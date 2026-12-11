@@ -19,7 +19,7 @@ const serveHotApi: (port?: number) => void = (port: number = config.PORT) => {
   }
 };
 
-if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "docker") {
+if (process.env.NODE_ENV === "development" || process.env.NODE_ENV === "docker" || process.env.NODE_ENV === "production") {
   serveHotApi(config.PORT);
 }
 

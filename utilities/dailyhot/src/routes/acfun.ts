@@ -26,6 +26,9 @@ const rangeMap: Record<string, string> = {
 export const handleRoute = async (c: ListContext, noCache: boolean) => {
   const type = c.req.query("type") || "-1";
   const range = c.req.query("range") || "DAY";
+  if (!Object.hasOwn(typeMap, type) || !Object.hasOwn(rangeMap, range)) {
+    throw Object.assign(new Error("Invalid type or range parameter"), { status: 400 });
+  }
   const listData = await getList({ type, range }, noCache);
   const routeData: RouterData = {
     name: "acfun",

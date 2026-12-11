@@ -21,7 +21,20 @@ async function assertArticle(tabId,j){
   const valid=await pageCall(tabId,()=>!!document.querySelector('#js_content')&&!!document.querySelector('#activity-name'));
   if(!valid)throw Error('原文正文已消失，请检查页面后重试');
 }
-async function prepareInteraction(tabId,j){
+function compactImageCheck(info){
+  if(!info)return null;
+  const trim=u=>typeof u==='string'&&!u.startsWith('data:')?u.slice(0,240):'[inline]';
+  const failedImages=(info.images||[]).filter(i=>!i.loaded).slice(0,20).map(i=>trim(i.src));
+  const failedDecorative=(info.decorative||[]).filter(i=>!i.loaded).slice(0,20).map(i=>trim(i.src));
+  return {
+    total:info.total||0,missing:info.missing||0,
+    backgroundCount:info.backgroundCount||0,svgImageCount:info.svgImageCount||0,
+    decorativeTotal:info.decorativeTotal??0,decorativeMissing:info.decorativeMissing||0,
+    ...(failedImages.length?{failedImages}:{}),
+    ...(failedDecorative.length?{failedDecorative}:{}),
+  };
+}
+async function prepareInteraction(tabId,j,pauseDebugger){
   let scan=await pageCall(tabId,inspectInteraction,['scan']);
   if(!scan)throw Error('未获得展开检查结果');
   j.interaction={mode:options.interaction||'auto',state:'checked',clicks:[],before:scan};
@@ -41,8 +54,10 @@ async function prepareInteraction(tabId,j){
   if(needsHuman){
     const reason=options.interaction==='review'?'已选择每篇先手动展开':uncertain?'自动展开未确认生效':scan.signals.join('；')||'仍有未展开控件';
     if(!ctx.waitForInteraction)throw Error('此文章需要手动展开，请升级采集运行页后重试');
+    if(pauseDebugger)await pauseDebugger.detach();
     await ctx.waitForInteraction(j,reason);
     check();await assertArticle(tabId,j);
+    if(pauseDebugger)await pauseDebugger.reattach();
     j.interaction.state='user-confirmed';j.interaction.confirmedAt=new Date().toISOString();delete j.interaction.token;
     await update(j,'已确认展开，等待动画与版式稳定…','running');
   }else j.interaction.state=j.interaction.clicks.length?'auto-expanded':'no-detected-control';
@@ -64,7 +79,7 @@ async function saveBlob(blob,filename,onStarted){
   try{
     id=await chrome.downloads.download({url,filename,saveAs:false,conflictAction:'uniquify'});
     if(onStarted)await onStarted(id);
-    const deadline=Date.now()+90000;
+    const deadline=Date.now()+300000;
     while(Date.now()<deadline){
       check();const [d]=await chrome.downloads.search({id});
       if(d?.state==='complete')return {id,filename:d.filename,bytes:d.fileSize,state:d.state};
@@ -88,16 +103,26 @@ async function runArticle(j,index,folder){
     tabId=tab.id;j.tabId=tabId;j.tabWindowId=tab.windowId;await update(j,'正在等待网页…');
     await waitPage(tabId);await delay(1000);
     const valid=await pageCall(tabId,()=>{
+      if(!document.body)return 'unsupported';
       const text=document.body.innerText;
       if(/环境异常|完成验证|安全验证|访问过于频繁/.test(text)&&!document.querySelector('#js_content'))return 'verification';
       if(/该内容已被发布者删除|此内容因违规无法查看|内容已删除|该内容无法查看/.test(text)&&!document.querySelector('#js_content'))return 'unavailable';
       return document.querySelector('#js_content')&&document.querySelector('#activity-name')?'ok':'unsupported';
     });
     if(valid!=='ok'){j.failureCode=valid;throw Error(valid==='verification'?'需要微信验证：请在保留的文章页面手动完成，再重试':valid==='unavailable'?'文章已删除或不可用':'未识别到标准正文；可能需要验证或不支持此版式，请查看保留页面');}
-    await chrome.debugger.attach({tabId},'1.3');attached=true;
-    await command('Emulation.setDeviceMetricsOverride',{width:1000,height:850,deviceScaleFactor:2,mobile:false});
-    await delay(500);
-    await prepareInteraction(tabId,j);
+    const attachViewport=async()=>{
+      await chrome.debugger.attach({tabId},'1.3');attached=true;
+      await command('Emulation.setDeviceMetricsOverride',{width:1000,height:850,deviceScaleFactor:2,mobile:false});
+      await delay(500);
+    };
+    const detachViewport=async()=>{
+      if(!attached)return;
+      await chrome.debugger.sendCommand({tabId},'Emulation.clearDeviceMetricsOverride').catch(()=>{});
+      await chrome.debugger.detach({tabId}).catch(()=>{});
+      attached=false;
+    };
+    await attachViewport();
+    await prepareInteraction(tabId,j,{detach:detachViewport,reattach:attachViewport});
     await pageCall(tabId,()=>{document.querySelectorAll('#js_content img').forEach(img=>{img.loading='eager';});});
     await update(j,'滚动加载图片…');
     const deadline=Date.now()+480000;let y=0,bottomPass=0;
@@ -122,7 +147,7 @@ async function runArticle(j,index,folder){
       await delay(500);
     }
     if(info.missing||(info.decorativeMissing||0)){
-      j.imageCheck=info;
+      j.imageCheck=compactImageCheck(info);
       throw Error(`正文资源未加载完整：普通图片 ${info.missing} 张，背景 / SVG 图片 ${info.decorativeMissing||0} 张。已保留原文章，请检查网络和展开状态后重试`);
     }
     await pageCall(tabId,async()=>{
@@ -133,6 +158,7 @@ async function runArticle(j,index,folder){
     });await delay(500);
     const meta=await pageCall(tabId,()=>{
       const content=document.querySelector('#js_content'),title=document.querySelector('#activity-name');
+      if(!content||!title)throw Error('正文已消失，请检查文章页面');
       const c=content.getBoundingClientRect(),t=title.getBoundingClientRect();
       const left=Math.max(0,Math.floor(Math.min(c.left,t.left)-16));
       const right=Math.min(document.documentElement.clientWidth,Math.ceil(Math.max(c.right,t.right)+16));
@@ -141,7 +167,7 @@ async function runArticle(j,index,folder){
       return {title:title.innerText.trim()||document.title,author:document.querySelector('#js_name')?.innerText.trim()||'',date:document.querySelector('#publish_time')?.innerText.trim()||'',text:content.innerText,url:location.href,rect:{x:left,y:top,width:right-left,height:bottom-top},interactive:!!content.querySelector('video,audio,iframe,mp-video,mpvoice,svg')};
     });
     if(!Number.isFinite(meta.rect.width)||!Number.isFinite(meta.rect.height)||meta.rect.width<=0||meta.rect.height<=0)throw new Error('文章尺寸异常，无法截图');
-    j.title=meta.title;j.imageCheck=info;j.rect=meta.rect;j.source=meta.url;j.files||=[];j.failureCode=null;
+    j.title=meta.title;j.imageCheck=compactImageCheck(info);j.rect=meta.rect;j.source=meta.url;j.files||=[];j.failureCode=null;
     const path=`${folder}/${String(index+1).padStart(3,'0')}_${safeName(meta.title)}/第${j.attempt}次`;
     const plan=capturePlan(meta.rect,options.segments);const notes=[];
     if(j.interaction?.state==='user-confirmed')notes.push('按用户确认的展开状态截图，交互内容请核对');
@@ -161,10 +187,9 @@ async function runArticle(j,index,folder){
           j.failureCode='blank-capture';
           throw Error('检测到正文大面积空白，已停止导出并保留原文章。请确认背景图和交互内容已显示后重试');
         }
-        const bytes=new Uint8Array(await captured.blob.arrayBuffer());
+        const header=new DataView(await captured.blob.slice(16,24).arrayBuffer());
         const receipt=await saveOutput(captured.blob,`${path}/${shot.name}.png`);
-        const dims=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-        receipt.width=dims.getUint32(16);receipt.height=dims.getUint32(20);receipt.clip=shot.clip;
+        receipt.width=header.getUint32(0);receipt.height=header.getUint32(4);receipt.clip=shot.clip;
         j.files.push(receipt);await update(j,`已生成 ${shot.name}（${receipt.width} × ${receipt.height}）`);
         if(receipt.width!==Math.round(shot.clip.width*2)||receipt.height!==Math.round(shot.clip.height*2))notes.push('截图实际像素与预期 2 倍尺寸不一致，请检查清晰度');
       }catch(e){
@@ -180,7 +205,7 @@ async function runArticle(j,index,folder){
   }catch(e){if(j.interaction?.state==='waiting'){j.interaction.state='interrupted';delete j.interaction.token;}j.failureCode||=ctx.isStopping()?'stopped':'capture';await update(j,e.message,ctx.isStopping()?'stopped':'failed');}
   finally{
     if(attached){await chrome.debugger.sendCommand({tabId},'Emulation.clearDeviceMetricsOverride').catch(()=>{});await chrome.debugger.detach({tabId}).catch(()=>{});}
-    if(ok&&j.status==='done'&&tabId){await chrome.tabs.remove(tabId).catch(()=>{});j.tabId=null;}
+    if(ok&&(j.status==='done'||j.status==='warning')&&tabId){await chrome.tabs.remove(tabId).catch(()=>{});j.tabId=null;}
   }
 }
 

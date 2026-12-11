@@ -7,8 +7,8 @@ if (params.has('url')) {
   history.replaceState(history.state, '', location.pathname + location.search + (rest ? '#' + rest : ''));
   try {
     const url = new URL(value);
-    const match = url.pathname.match(/^\/(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
-    if (!match || url.protocol !== 'https:' || url.username || url.password || url.port ||
+    const match = url.pathname.match(/^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
+    if (!match || !['https:', 'http:'].includes(url.protocol) || url.username || url.password || url.port ||
         !['instagram.com', 'm.instagram.com', 'www.instagram.com'].includes(url.hostname)) throw new Error();
     const target = new URL(document.getElementById('open-tool').href);
     target.hash = new URLSearchParams({url: `https://www.instagram.com/p/${match[1]}/`}).toString();

@@ -1,7 +1,8 @@
 (() => {
   'use strict';
   if (location.hostname !== 'tools.auspex-ai.cn' || navigator.doNotTrack === '1' || navigator.globalPrivacyControl) return;
-  if (!['/', '/network/', '/instagram/', '/wechat/'].includes(location.pathname)) return;
+  if (!['/', '/network/', '/wechat/'].includes(location.pathname)) return;
+  const MAX_QUEUE = 200;
   let visitor;
   try {
     const key = 'toolbox-visitor-v1';
@@ -18,6 +19,9 @@
   let failures = 0;
   let away = false;
   const event = (type, id = crypto.randomUUID()) => ({ type, id, path: location.pathname, at: Date.now() });
+  function enqueue(item) {
+    if (queue.length < MAX_QUEUE) queue.push(item);
+  }
   function schedule() {
     clearTimeout(timer);
     if (!run && !away && queue.length && failures < 4) timer = setTimeout(flush, 1500 * 2 ** failures);
@@ -26,17 +30,24 @@
     if (run || away || sending || !queue.length) return sending;
     const batch = queue.splice(0, 20);
     const send = async () => {
+      const controller = typeof AbortController === 'function' ? new AbortController() : null;
+      const timeout = controller ? setTimeout(() => controller.abort(), 3000) : null;
       try {
         const response = await fetch('/api/analytics/collect', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ visitor, events: batch }), credentials: 'omit', keepalive: true,
-          signal: AbortSignal.timeout(3000),
+          ...(controller ? { signal: controller.signal } : {}),
         });
         if (response.status >= 500) throw Error();
         failures = 0;
       } catch {
-        queue.unshift(...batch);
-        failures++;
+        if (!away) {
+          queue.unshift(...batch);
+          if (queue.length > MAX_QUEUE) queue.length = MAX_QUEUE;
+          failures++;
+        }
+      } finally {
+        if (timeout !== null) clearTimeout(timeout);
       }
     };
     sending = send();
@@ -49,26 +60,26 @@
       clearTimeout(timer);
       if (!run) {
         run = crypto.randomUUID();
-        queue.push(event('speed_start', run));
+        enqueue(event('speed_start', run));
       }
       if (sending) await sending;
     },
     end(outcome) {
       if (!run) return;
       const type = { complete: 'speed_complete', failed: 'speed_failed', cancel: 'speed_cancel' }[outcome];
-      if (type) queue.push(event(type, run));
+      if (type) enqueue(event(type, run));
       run = undefined;
       failures = 0;
       schedule();
     },
   });
-  queue.push(event('pageview'));
+  enqueue(event('pageview'));
   schedule();
   window.addEventListener('online', () => { failures = 0; schedule(); });
   window.addEventListener('pagehide', () => {
     away = true;
     clearTimeout(timer);
-    if (run) { queue.push(event('speed_cancel', run)); run = undefined; }
+    if (run) { enqueue(event('speed_cancel', run)); run = undefined; }
     while (queue.length) {
       const events = queue.slice(0, 20);
       const payload = new Blob([JSON.stringify({ visitor, events })], { type: 'application/json' });
@@ -80,7 +91,7 @@
     if (eventInfo.persisted) {
       away = false;
       failures = 0;
-      queue.push(event('pageview'));
+      enqueue(event('pageview'));
       schedule();
     }
   });

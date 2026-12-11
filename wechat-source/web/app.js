@@ -124,12 +124,13 @@ function jobRow(job, number, batch, expanded) {
     const controls = node('div', '', 'actions');
     for (const [label, type] of [['打开待展开的原文','focusArticle'], ['已展开，继续截图','resume']]) {
       const btn = node('button', label, type === 'resume' ? 'primary' : 'secondary');
+      btn.dataset.focusKey = `${job.url}:${type}`;
       btn.disabled = busy || connection !== 'connected' || activeId !== batch.id;
       btn.onclick = () => act(type, {batchId: batch.id, token: job.interaction.token});
       controls.append(btn);
     }
     item.append(controls);
-  } else {
+  } else if (/^https:\/\//i.test(job.url || '')) {
     const link = node('a', '打开原文 ↗');
     link.href = job.url;
     link.target = '_blank';
@@ -151,6 +152,7 @@ function jobRow(job, number, batch, expanded) {
         (file.width ? ' · ' + file.width + ' × ' + file.height + ' ' : ' '));
       if (Number.isInteger(file.id)) {
         const show = node('button', '在文件夹中显示', 'text');
+        show.dataset.focusKey = `${job.url}:show:${file.id}`;
         show.disabled = busy || connection !== 'connected';
         show.onclick = () => act('show', {batchId: batch.id, downloadId: file.id});
         row.append(show);
@@ -199,6 +201,7 @@ function render() {
   if (connection !== 'connected') byId('batch-status').textContent += ' · 当前显示上次连接时的进度';
   archiveView(batch);
   const list = byId('jobs');
+  const focusedKey = list.contains(document.activeElement) ? document.activeElement?.dataset?.focusKey : null;
   const expanded = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.url));
   const rows = [];
   for (const [index, job] of jobs.entries()) {
@@ -206,6 +209,10 @@ function render() {
     rows.push(jobRow(job, index + 1, batch, expanded));
   }
   list.replaceChildren(...rows);
+  if (focusedKey) {
+    const target = [...list.querySelectorAll('[data-focus-key]')].find(el => el.dataset.focusKey === focusedKey);
+    if (target && !target.disabled) target.focus({preventScroll: true});
+  }
   byId('filter-empty').hidden = filter !== 'attention' || rows.length > 0;
 }
 
@@ -314,7 +321,12 @@ byId('job-filter').onchange = render;
 for (const key of ['interaction','pace','segments']) {
   byId(key).onchange = () => storage.set(key, key === 'segments' ? String(byId(key).checked) : byId(key).value);
 }
+function shouldPoll() {
+  if (connection !== 'connected') return false;
+  if (activeId) return true;
+  return batches.some(b => ['building', 'downloading', 'cleanup-pending'].includes(b.package?.status));
+}
 render();
 refresh();
-setInterval(() => { if (!document.hidden && !busy) refresh(); }, 3000);
+setInterval(() => { if (!document.hidden && !busy && shouldPoll()) refresh(); }, 3000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !busy) refresh(); });

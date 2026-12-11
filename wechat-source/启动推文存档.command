@@ -6,13 +6,15 @@ if /usr/bin/curl -fsS --max-time 2 http://127.0.0.1:8765/health 2>/dev/null | /u
 fi
 archive_node=$(command -v node)
 if [[ -z "$archive_node" ]]; then
-  archive_node="$HOME/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node"
+  for candidate in /opt/homebrew/bin/node /usr/local/bin/node; do
+    if [[ -x "$candidate" ]]; then archive_node="$candidate"; break; fi
+  done
 fi
 if [[ ! -x "$archive_node" ]]; then
   print '未找到 Node.js。请安装 Node.js 22 或更新版本后重试。'
   read '?按回车退出'; exit 1
 fi
-OPENSSL_CONF=/dev/null "$archive_node" server.mjs &
+"$archive_node" server.mjs &
 archive_pid=$!
 trap 'kill "$archive_pid" 2>/dev/null' EXIT INT TERM
 for archive_i in {1..30}; do

@@ -8,16 +8,33 @@ const [page, css, js, favicon] = await Promise.all([
   readFile(file('../../public/favicon.svg')),
 ]);
 
+function replaceOnce(input, pattern, replacement, label) {
+  let hits = 0;
+  const output = input.replace(pattern, (...args) => {
+    hits++;
+    return typeof replacement === 'function' ? replacement(...args) : replacement;
+  });
+  if (hits !== 1) throw Error(`Expected 1 match for ${label}, found ${hits}`);
+  return output;
+}
+
+const safeCss = css.replace(/<\/style/gi, '<\\/style');
+const safeJs = js.replace(/<\/script/gi, '<\\/script');
+
 // Keep the downloadable, server-free edition in sync without contacting the site on load.
-const standalone = page
-  .replace('  <link rel="icon" href="/favicon.svg" type="image/svg+xml">\n', '')
-  .replace('<link rel="stylesheet" href="/assets/network.css">', () => '<style>\n' + css + '</style>')
-  .replace('  <script defer src="/assets/analytics.js"></script>\n', '')
-  .replace('  <script defer src="/assets/network.js"></script>\n', '')
-  .replace('src="/favicon.svg"', () => 'src="data:image/svg+xml;base64,' + favicon.toString('base64') + '"')
-  .replaceAll('href="/"', 'href="https://tools.auspex-ai.cn/"')
-  .replace('href="/privacy/"', 'href="https://tools.auspex-ai.cn/privacy/"')
-  .replace('</body>', () => '<script>\n' + js + '</script>\n</body>');
+let standalone = page;
+standalone = replaceOnce(standalone, /^[ \t]*<link rel="icon" href="\/favicon\.svg"[^>]*>\r?\n/m, '', 'favicon link');
+standalone = replaceOnce(standalone, /<link rel="stylesheet" href="\/assets\/network\.css(?:\?[^"]*)?">/, () => '<style>\n' + safeCss + '</style>', 'network.css');
+standalone = replaceOnce(standalone, /^[ \t]*<script defer src="\/assets\/analytics\.js(?:\?[^"]*)?"><\/script>\r?\n/m, '', 'analytics.js');
+standalone = replaceOnce(standalone, /^[ \t]*<script defer src="\/assets\/network\.js(?:\?[^"]*)?"><\/script>\r?\n/m, '', 'network.js');
+standalone = replaceOnce(standalone, /src="\/favicon\.svg"/, () => 'src="data:image/svg+xml;base64,' + favicon.toString('base64') + '"', 'favicon img');
+standalone = standalone.replaceAll('href="/"', 'href="https://tools.auspex-ai.cn/"');
+standalone = replaceOnce(standalone, /href="\/privacy\/"/, 'href="https://tools.auspex-ai.cn/privacy/"', 'privacy link');
+standalone = replaceOnce(standalone, /<\/body>/, () => '<script>\n' + safeJs + '</script>\n</body>', 'closing body');
+
+if (/\/assets\/(analytics|network)\.(js|css)/.test(standalone)) {
+  throw Error('Standalone build still contains remote asset references.');
+}
 
 const destination = file('index.html');
 if (process.argv.includes('--check')) {

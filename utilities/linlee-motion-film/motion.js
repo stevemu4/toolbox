@@ -256,8 +256,10 @@
       front.fillStyle = '#7bd393';
       for (let i = 0; i < 3; i++) {
         const p = (local * 1.4 + i / 3) % 1;
+        front.save();
         front.globalAlpha *= 1 - p;
         front.fillRect(-width * .39 + i * width * .12, -height * (.48 + .12 * p), width * .07, height * .009);
+        front.restore();
       }
     }
     front.restore();

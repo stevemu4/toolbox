@@ -1,8 +1,9 @@
 export function parseLinks(text) {
-  const candidates = text.match(/https?:\/\/mp\.weixin\.qq\.com\/[^\s<>"'，。；）】\[\]()]+/g) || [];
+  const candidates = text.match(/https?:\/\/mp\.weixin\.qq\.com\/[^\s<>"'，。；！？、：”’」』》）】\[\]()]+/g) || [];
   return [...new Set(candidates.map(s => {
     try {
       const u = new URL(s.replace(/&amp;/g,'&').replace(/[),;]+$/,''));
+      if(u.username || u.password || u.port) return null;
       if(u.hostname !== 'mp.weixin.qq.com' || !(u.pathname==='/s'||/^\/s\/[A-Za-z0-9_-]+$/.test(u.pathname))) return null;
       u.protocol='https:'; u.hash='';
       if(u.pathname === '/s') {

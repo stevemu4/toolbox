@@ -28,7 +28,7 @@ python3 -m pip install PyYAML
 ## 快速使用
 
 ```bash
-cd /Users/fiora/Documents/Codex/2026-07-06/new-chat-2/outputs/xhs-collector
+cd utilities/xhs-collector
 python3 -m xhs_collector doctor
 python3 -m xhs_collector search "露营装备" --limit 20 --out data/notes.jsonl --csv data/notes.csv
 python3 -m xhs_collector note "https://www.xiaohongshu.com/explore/..." --out data/detail.jsonl

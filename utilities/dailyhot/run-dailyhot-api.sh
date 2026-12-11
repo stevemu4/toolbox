@@ -1,8 +1,13 @@
 #!/bin/zsh
 set -euo pipefail
 
-PROJECT_DIR="/Users/fiora/Applications/agent项目库/热点聚合API代码库"
-NODE_BIN="/Users/fiora/.local/node/node-v26.2.0-darwin-arm64/bin/node"
+PROJECT_DIR="${DAILYHOT_PROJECT_DIR:-${0:A:h}}"
+NODE_BIN="${NODE_BIN:-$(command -v node)}"
+
+if [[ -z "$NODE_BIN" || ! -x "$NODE_BIN" ]]; then
+  echo "node not found in PATH; set NODE_BIN explicitly." >&2
+  exit 1
+fi
 
 cd "$PROJECT_DIR"
-exec env NODE_ENV=development "$NODE_BIN" dist/index.js
+exec env NODE_ENV="${NODE_ENV:-production}" "$NODE_BIN" dist/index.js

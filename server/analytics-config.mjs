@@ -1,1 +1,4 @@
-export const adminHash = "c63f6ad7bfbf7f1c9dcafd73f8a62367adca93d8340bd7cd1ce71d31db237587";
+// Configure ANALYTICS_ADMIN_HASH in EdgeOne environment variables (salted scrypt$... or 64-char sha256 hex).
+// Do not commit production password hashes to source control; leaving this empty fails closed with HTTP 503.
+export const adminHash = '';
+

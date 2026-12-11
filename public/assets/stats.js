@@ -41,7 +41,8 @@
     rows('instagram-daily', days.map(day => [day.date, ...photoFields.map(key => day.instagram?.[key] || 0)]));
     rows('pages', data.pages.length ? data.pages.map(p => [titles[p.path] || p.path, p.pageviews, p.visitors]) : [['暂无页面访问', '—', '—']]);
     const updated = new Date(data.generatedAt).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai' });
-    $('updated').textContent = `${data.daily[0].date} 至 ${data.daily.at(-1).date} · 更新于 ${updated}（北京时间）`;
+    const rangeText = data.daily.length ? `${data.daily[0].date} 至 ${data.daily.at(-1).date} · ` : '';
+    $('updated').textContent = `${rangeText}更新于 ${updated}（北京时间）`;
     $('password').value = '';
     $('login-panel').hidden = true;
     $('dashboard').hidden = false;
@@ -80,6 +81,10 @@
       });
       if (current !== request) return;
       if (res.status === 401) return logout('查看密码不正确，请重新输入。', true);
+      if (res.status === 429) {
+        status('密码尝试次数过多，请稍后再试。', true);
+        return;
+      }
       if (!res.ok) throw Error();
       const data = await res.json();
       if (current !== request) return;
@@ -100,7 +105,7 @@
     }
   }
   function download() {
-    if (!report) return;
+    if (!report || !report.daily?.length) return;
     const headers = ['日期（北京时间）', '独立访客', '页面浏览', '测速开始', '测速完成', '测速失败', '测速取消', '解析开始', '解析成功', '解析失败', '解析取消', '下载开始', '已生成下载', '准备照片数', '下载失败', '下载取消', '找到照片数', '数据完整性'];
     const values = report.daily.map(day => [
       day.date, ...dailyFields.map(key => day[key]), ...photoFields.map(key => day.instagram?.[key] || 0),
@@ -112,12 +117,17 @@
     link.href = href;
     link.download = `轻工具-每日统计-${report.daily[0].date}-${report.daily.at(-1).date}.csv`;
     link.click();
-    setTimeout(() => URL.revokeObjectURL(href), 1000);
+    setTimeout(() => URL.revokeObjectURL(href), 10000);
   }
   $('login-form').addEventListener('submit', event => {
     event.preventDefault();
-    token = $('password').value.trim();
-    if (token) load();
+    token = $('password').value;
+    if (!token) {
+      status('请输入查看密码。', true);
+      $('password').focus();
+      return;
+    }
+    load();
   });
   $('refresh').addEventListener('click', load);
   $('days').addEventListener('change', load);

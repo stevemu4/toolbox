@@ -12,7 +12,17 @@ if(!['127.0.0.1','::1'].includes(host)&&key.length<32)throw new Error('External 
 const collector=createCollector();
 const equal=(a,b)=>Buffer.byteLength(a)===Buffer.byteLength(b)&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
 const send=(res,status,value,headers={})=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...headers});res.end(JSON.stringify(value));};
-async function readInput(req){let text='';for await(const chunk of req){text+=chunk;if(Buffer.byteLength(text)>4096)throw Object.assign(new Error('请求过大。'),{status:413});}return JSON.parse(text);}
+const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36';
+async function readInput(req){
+  const chunks=[]; let size=0;
+  for await(const chunk of req){
+    const buf=Buffer.isBuffer(chunk)?chunk:Buffer.from(chunk);
+    size+=buf.length;
+    if(size>4096)throw Object.assign(new Error('请求过大。'),{status:413});
+    chunks.push(buf);
+  }
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+}
 const server=http.createServer(async(req,res)=>{
   try {
     const url=new URL(req.url,'http://localhost');
@@ -35,9 +45,10 @@ const server=http.createServer(async(req,res)=>{
       if(req.method==='GET'&&url.searchParams.has('image')) {
         const remote=url.searchParams.get('image');
         if(!collector.permitsImage(remote))return send(res,403,{error:'照片不在当前取图结果中，请重新获取帖子。'});
-        const upstream=await fetch(remote,{redirect:'manual',signal:AbortSignal.timeout(30000)});
+        const upstream=await fetch(remote,{headers:{'User-Agent':UA},redirect:'manual',signal:AbortSignal.timeout(30000)});
         const type=(upstream.headers.get('content-type')||'').split(';')[0];
         if(!upstream.ok||!['image/jpeg','image/png','image/webp','image/avif'].includes(type)){await upstream.body?.cancel();return send(res,502,{error:'照片暂时无法下载，请稍后重新获取。'});}
+        if(Number(upstream.headers.get('content-length'))>24*1024*1024){await upstream.body?.cancel();return send(res,413,{error:'单张照片超过 24 MB。'});}
         const bytes=await readBytes(upstream,24*1024*1024);
         res.writeHead(200,{'Content-Type':type,'Content-Length':bytes.length,'Cache-Control':'private,max-age=60','X-Content-Type-Options':'nosniff'});return res.end(bytes);
       }
@@ -45,7 +56,8 @@ const server=http.createServer(async(req,res)=>{
     }
     if(key)return send(res,404,{error:'Not found'}); // Server mode exposes API only.
     if(!['GET','HEAD'].includes(req.method))return send(res,405,{error:'Method not allowed'});
-    let relative=decodeURIComponent(url.pathname);
+    let relative;
+    try { relative = decodeURIComponent(url.pathname); } catch { return send(res,400,{error:'Invalid URL encoding'}); }
     if(relative==='/'||relative==='/instagram'||relative==='/instagram/')relative='/instagram/index.html';
     const file=path.resolve(root,'.'+relative);
     if(!file.startsWith(root+path.sep))return send(res,403,{error:'Forbidden'});

@@ -10,8 +10,8 @@ const groupName={tea:'草莓冰柠茶',milk:'草莓冰柠奶',shared:'茶 + 奶�
 const fields=[['stock','首批销售箱','number'],['pack','最小规格净含量','number'],['sales','每销售箱个数','number'],['incoming','每来货箱个数','number'],['kit','每套全家桶销售箱','number'],['group','对应产品','group'],['teaDose','茶单杯用量','number'],['milkDose','奶单杯用量','number'],['yield','应产率 %','number'],['production','补货生产天数','number'],['transport','备仓运输天数','number'],['moq','起订来货箱数','number'],['basis','备货依据','basis']];
 function editor(){
   $('editHead').innerHTML='<tr><th>原料 / 用量单位</th>'+fields.map(f=>`<th>${f[1]}</th>`).join('')+'</tr>';
-  $('editRows').innerHTML=state.materials.map(m=>'<tr><td>'+esc(m.name)+`<small>净含量及用量：${m.unit}</small></td>`+fields.map(([key,,type])=>{
-    const attr=`data-id="${m.id}" data-key="${key}" aria-label="${esc(m.name+' '+fields.find(f=>f[0]===key)[1])}"`;
+  $('editRows').innerHTML=state.materials.map(m=>'<tr><td>'+esc(m.name)+`<small>净含量及用量：${esc(m.unit)}</small></td>`+fields.map(([key,,type])=>{
+    const attr=`data-id="${esc(m.id)}" data-key="${esc(key)}" aria-label="${esc(m.name+' '+fields.find(f=>f[0]===key)[1])}"`;
     if(type==='group'||type==='basis'){
       const options=type==='group'?Object.entries(groupName):['待确认','疑似铺货下限','按铺货下限','按销售'].map(x=>[x,x]);
       return `<td><select ${attr}>${options.map(([v,t])=>`<option value="${esc(v)}" ${m[key]===v?'selected':''}>${esc(t)}</option>`).join('')}</select></td>`;
@@ -34,7 +34,7 @@ function render(){
   const defaultKit=r.materials.every(m=>m.id==='coffee'?m.kit===null:m.kit===1);
   $('kitNote').innerHTML=`全家桶预留 ${number(state.stores)} 套；单链数量 = 备货量 − 门店数 × 每套配置。<strong>业务确认口径：</strong>${defaultKit?'当前已知原料每套各 1 个销售箱，待业务确认；具体配置可在下方修改。':'已按下表的每套配置重算，请按实际全家桶组成确认。'}`;
   $('stockRows').innerHTML=r.materials.map(m=>{
-    const spec=positive(m.sales)?`${number(m.pack)}${m.unit} × ${m.sales}${m.piece}`:'销售箱规待补';
+    const spec=positive(m.sales)?`${number(m.pack)}${esc(m.unit)} × ${m.sales}${esc(m.piece)}`:'销售箱规待补';
     const reasons=[];
     if(m.cups===null){if(m.dose===null)reasons.push('待补单杯用量');if(m.yield===null)reasons.push('应产率待补');if(m.stock===null)reasons.push('首批备货待补');if(m.sales===null)reasons.push('销售箱规待补');if(m.pack===null)reasons.push('最小规格待补');if(m.group==='unknown')reasons.push('对应产品待确认');}
     let basis=m.basis==='疑似铺货下限'?'疑似按铺货下限<small>待供应链确认</small>':esc(m.basis);
@@ -42,7 +42,7 @@ function render(){
   }).join('');
   drawStock(r);
   const long=r.materials.filter(m=>m.latest&&diff(m.latest,state.launch)<0&&m.gap>0);
-  const missing=r.materials.filter(m=>m.lead===null).map(m=>m.name).join('、');
+  const missing=r.materials.filter(m=>m.lead===null).map(m=>esc(m.name)).join('、');
   $('riskConclusion').innerHTML=`<strong>首批预计 ${md(r.end)} 用完${r.maxGap>0?'，'+md(r.shortageStart)+' 起存在断货风险，已知原料最长缺口 '+r.maxGap+' 天。':r.maxGap===null?'；所有原料周期待补，暂无法计算断货缺口。':'；已知周期的原料暂无衔接缺口。'}</strong><p>${long.length?long.map(m=>esc(m.name)).join('、')+'来不及等本次决策日的数据，第二批需要在上线前按预测下单。':'请按各原料最晚下单日安排补货。'}${missing?' '+missing+'补货参数待补，暂不能判断断货风险。':''}</p>`;
   $('riskRows').innerHTML=[...r.materials].sort((a,b)=>(b.gap??-1)-(a.gap??-1)).map(m=>`<tr><td>${esc(m.name)}</td><td>${m.lead===null?'待补周期':m.lead+' 天'}</td><td class="num">${m.arrival??'待补'}</td><td>${m.gap===null?'<span class="pending">无法判断</span>':m.gap>0?`<span class="tag danger">断货 ${m.gap} 天</span>`:'<span class="tag ok">不断货</span>'}</td><td class="num ${m.overdue?'danger':''}">${m.latest??'待补'}${m.overdue?'<small class="danger">已过最晚下单日</small>':''}</td></tr>`).join('');
   $('riskFoot').textContent=`此风险基于所有原料统一覆盖 ${state.coverage} 天的假设；不是根据缺失的 BOM 反推出的实际耗尽日。最晚下单日状态按北京时间 ${today} 判断。`;
@@ -50,7 +50,7 @@ function render(){
   drawTimeline(r);
   $('materialCards').innerHTML=r.materials.map(m=>{
     let moq=m.moq===null?'起订量：待补':`起订量 ${number(m.moq)} ${m.id==='coffee'?'件':'来货箱'}`;
-    if(m.moq!==null&&m.incoming!==null)moq+=`（${number(m.pack)}${m.unit} × ${m.incoming}${m.piece}）`;
+    if(m.moq!==null&&m.incoming!==null)moq+=`（${number(m.pack)}${esc(m.unit)} × ${m.incoming}${esc(m.piece)}）`;
     if(m.moqSales!==null)moq+=`<br>= <strong>${number(m.moqSales)} 销售箱</strong>${m.ratio!==null?'，首批的 '+Math.round(m.ratio*100)+'%':''}`;
     else if(m.moq!==null)moq+='<br><span class="pending">销售箱规 / 首批备货待补，暂不能比较</span>';
     const missing=[];if(m.production===null)missing.push('补货生产周期');if(m.transport===null)missing.push('备仓运输周期');
@@ -60,9 +60,10 @@ function render(){
 }
 function svgRoot(label,h,content){return `<svg viewBox="0 0 1000 ${h}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${content}</svg>`}
 function drawStock(r){
-  const left=138,right=895,row=46,top=24,max=Math.max(1000,...r.materials.map(m=>Math.max(m.stock??0,m.reserved??0)))*1.12;
+  const left=138,right=895,row=46,top=24,axisY=top+row*r.materials.length,svgH=axisY+38;
+  const max=Math.max(1000,...r.materials.map(m=>Math.max(m.stock??0,m.reserved??0)))*1.12;
   const x=n=>left+n/max*(right-left);let body='';
-  for(let i=0;i<=5;i++){const n=max*i/5,xx=x(n);body+=`<line x1="${xx}" x2="${xx}" y1="10" y2="300" stroke="#ede9df"/><text x="${xx}" y="322" text-anchor="middle">${number(n)}</text>`;}
+  for(let i=0;i<=5;i++){const n=max*i/5,xx=x(n);body+=`<line x1="${xx}" x2="${xx}" y1="10" y2="${axisY}" stroke="#ede9df"/><text x="${xx}" y="${axisY+22}" text-anchor="middle">${number(n)}</text>`;}
   r.materials.forEach((m,i)=>{const y=top+i*row;body+=`<text x="125" y="${y+15}" text-anchor="end">${esc(m.name)}</text>`;
     if(m.stock===null){body+=`<text x="${left+10}" y="${y+15}">首批备货待补</text>`;return;}
     const reserve=m.reserved===null?0:Math.min(m.reserved,m.stock),single=Math.max(0,m.stock-reserve);
@@ -70,8 +71,8 @@ function drawStock(r){
     if(reserve>max*.15)body+=`<text x="${left+7}" y="${y+16}" style="font-size:11px">全家桶 ${number(reserve)}</text>`;
     if(m.single<0||m.reserved===null)body+=`<text x="${left+8}" y="${y+38}" style="fill:var(--deep-red);font-size:10px">${m.single<0?'全家桶预留不足':'全家桶配置待补；暂按总量显示'}</text>`;
   });
-  body+='<text x="970" y="322" text-anchor="end">销售箱</text>';
-  $('stockChart').innerHTML=svgRoot('全家桶预留与单链备货数量',338,body);
+  body+=`<text x="970" y="${axisY+22}" text-anchor="end">销售箱</text>`;
+  $('stockChart').innerHTML=svgRoot('全家桶预留与单链备货数量',svgH,body);
 }
 function drawTimeline(r){
   const dates=[state.launch,state.decision,r.end,r.shortageStart,...r.materials.map(m=>m.arrival).filter(Boolean)].sort();

@@ -3,13 +3,13 @@
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>com.fiora.daily-hot-api</string>
+  <string>com.toolbox.daily-hot-api</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/fiora/Applications/agent项目库/热点聚合API代码库/run-dailyhot-api.sh</string>
+    <string>/path/to/toolbox/utilities/dailyhot/run-dailyhot-api.sh</string>
   </array>
   <key>WorkingDirectory</key>
-  <string>/Users/fiora/Applications/agent项目库/热点聚合API代码库</string>
+  <string>/path/to/toolbox/utilities/dailyhot</string>
   <key>RunAtLoad</key>
   <true/>
   <key>KeepAlive</key>
@@ -17,8 +17,8 @@
   <key>ThrottleInterval</key>
   <integer>10</integer>
   <key>StandardOutPath</key>
-  <string>/Users/fiora/Applications/agent项目库/热点聚合API代码库/logs/out.log</string>
+  <string>/path/to/toolbox/utilities/dailyhot/logs/out.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/fiora/Applications/agent项目库/热点聚合API代码库/logs/err.log</string>
+  <string>/path/to/toolbox/utilities/dailyhot/logs/err.log</string>
 </dict>
 </plist>

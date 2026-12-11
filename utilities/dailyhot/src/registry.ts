@@ -51,6 +51,9 @@ if (fs.existsSync(routersDirPath) && fs.statSync(routersDirPath).isDirectory()) 
   console.error(`📂 The directory ${routersDirPath} does not exist or is not a directory`);
 }
 
+const unsafeQueryNames = new Set(["__proto__", "constructor", "prototype"]);
+const safeParamValue = /^[A-Za-z0-9._-]{1,64}$/;
+
 // 注册全部路由
 for (let index = 0; index < allRoutePath.length; index++) {
   const router = allRoutePath[index];
@@ -61,6 +64,14 @@ for (let index = 0; index < allRoutePath.length; index++) {
   const listApp = app.basePath(`/${router}`);
   // 返回榜单
   listApp.get("/", async (c) => {
+    for (const [k, v] of Object.entries(c.req.query())) {
+      if (unsafeQueryNames.has(k) || unsafeQueryNames.has(v)) {
+        return c.json({ code: 400, message: "Invalid query parameter" }, 400);
+      }
+      if (k !== "limit" && k !== "cache" && k !== "rss" && v !== "" && (!safeParamValue.test(v) || v.includes(".."))) {
+        return c.json({ code: 400, message: `Invalid parameter: ${k}` }, 400);
+      }
+    }
     // 是否采用缓存
     const noCache = c.req.query("cache") === "false";
     // 限制显示条目
@@ -73,7 +84,15 @@ for (let index = 0; index < allRoutePath.length; index++) {
     const rssEnabled = c.req.query("rss") === "true";
     // 获取路由路径
     const { handleRoute } = await import(`./routes/${router}.js`);
-    const fullList = await handleRoute(c, noCache);
+    let fullList;
+    try {
+      fullList = await handleRoute(c, noCache);
+    } catch (error) {
+      if (error instanceof Error && (error as { status?: number }).status === 400) {
+        return c.json({ code: 400, message: error.message }, 400);
+      }
+      throw error;
+    }
     const listData = limit !== undefined && fullList.data.length > limit
       ? { ...fullList, total: limit, data: fullList.data.slice(0, limit) }
       : fullList;

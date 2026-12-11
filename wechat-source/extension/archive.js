@@ -22,7 +22,7 @@ export function createArchiveManager({store,downloads,save,onChange=async()=>{}}
  }
  async function failure(b,p,error){p.status='ready';delete p.downloadId;p.error=error.message;await store.putPackage(p);b.package=summary(p);await onChange(b);}
  function track(b,p,operation){
-   const task=operation().catch(e=>failure(b,p,e)).finally(()=>running.delete(b.id));running.set(b.id,task);return task;
+   const task=operation().catch(e=>failure(b,p,e).catch(()=>{})).finally(()=>running.delete(b.id));running.set(b.id,task);return task;
  }
  return {
   stage:(batchId,blob,filename)=>store.putFile(batchId,filename,blob),

@@ -15,7 +15,7 @@ function destination(value) {
     [link] = parseLinks(clean);
     path = '/wechat/';
   } else if (['www.instagram.com', 'm.instagram.com', 'instagram.com'].includes(url.hostname)) {
-    const post = /^\/(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/.exec(url.pathname);
+    const post = /^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/.exec(url.pathname);
     if (post) link = 'https://www.instagram.com/p/' + post[1] + '/';
     path = '/instagram/';
   }

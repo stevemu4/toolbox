@@ -9,6 +9,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const chromePath = process.env.CHROME_BIN || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const pixelRatio = Number(process.env.RENDER_PIXEL_RATIO || 2);
+if (!Number.isFinite(pixelRatio) || pixelRatio <= 0 || pixelRatio > 4) {
+  throw new Error('Invalid RENDER_PIXEL_RATIO: must be between 0 and 4');
+}
 const viewport = { width: 1920, height: 1080, deviceScaleFactor: pixelRatio, mobile: false };
 const fps = 30;
 
@@ -18,7 +21,8 @@ async function openBrowser() {
     '--headless', '--remote-debugging-pipe', `--user-data-dir=${profile}`,
     '--disable-background-networking', '--disable-component-update',
     '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
-    '--no-first-run', '--no-default-browser-check', '--no-sandbox',
+    '--no-first-run', '--no-default-browser-check',
+    ...(process.env.CHROME_NO_SANDBOX ? ['--no-sandbox'] : []),
     ...(process.env.CHROME_SINGLE_PROCESS ? ['--single-process', '--disable-gpu'] : []), 'about:blank',
   ], { stdio: ['ignore', 'ignore', process.env.CHROME_DEBUG ? 'inherit' : 'ignore', 'pipe', 'pipe'] });
   let id = 0;
@@ -38,7 +42,8 @@ async function openBrowser() {
       const raw = incoming.slice(0, end);
       incoming = incoming.slice(end + 1);
       if (!raw) continue;
-      const message = JSON.parse(raw);
+      let message;
+      try { message = JSON.parse(raw); } catch (err) { fail(err); return; }
       const request = pending.get(message.id);
       if (!request) continue;
       pending.delete(message.id);
@@ -55,7 +60,11 @@ async function openBrowser() {
     if (browser.exitCode === null && browser.signalCode === null) {
       const ended = once(browser, 'exit').catch(() => {});
       browser.kill('SIGTERM');
+      const killer = setTimeout(() => {
+        if (browser.exitCode === null && browser.signalCode === null) browser.kill('SIGKILL');
+      }, 5000);
       await ended;
+      clearTimeout(killer);
     }
     await rm(profile, { recursive: true, force: true });
   };
@@ -124,7 +133,7 @@ try {
     const height = width * 9 / 16;
     const first = Number(firstArg);
     const count = Number(countArg ?? Math.round(browser.duration * fps) - first);
-    if (!filename || !Number.isInteger(height) || !Number.isInteger(first) || !Number.isInteger(count) || count < 1) {
+    if (!filename || !Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0 || !Number.isInteger(first) || first < 0 || !Number.isInteger(count) || count < 1) {
       throw new Error('Invalid frame range or frame size');
     }
     const encoder = spawn(destination, ['encode', filename, width, height, fps, count], { stdio: ['pipe', 'inherit', 'inherit'] });
@@ -136,10 +145,19 @@ try {
     try {
       for (let i = 0; i < count; i++) {
         if (encoderError) throw encoderError;
+        if (encoder.exitCode !== null || encoder.signalCode !== null) {
+          throw new Error(`Video encoder exited early (${encoder.exitCode ?? encoder.signalCode})`);
+        }
         const jpeg = await browser.capture((first + i) / fps, width);
         const size = Buffer.alloc(4);
         size.writeUInt32LE(jpeg.length);
-        if (!encoder.stdin.write(Buffer.concat([size, jpeg]))) await once(encoder.stdin, 'drain');
+        if (!encoder.stdin.write(Buffer.concat([size, jpeg]))) {
+          const outcome = await Promise.race([
+            once(encoder.stdin, 'drain').then(() => 'drain'),
+            ended.then(([code]) => `closed:${code}`),
+          ]);
+          if (outcome !== 'drain') throw new Error(`Video encoder exited while draining (${outcome})`);
+        }
         if (i % 300 === 299 || i + 1 === count) console.log(`Rendered ${i + 1}/${count} frames`);
       }
       encoder.stdin.end();

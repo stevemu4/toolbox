@@ -64,3 +64,18 @@ test('production API always serves anonymous embed and ignores client route sele
  const request=new Request('https://example.com/api/instagram',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({url:url('AAA'),route:'page',sessionCookie:'sessionid=must-not-be-used'})});
  const response=await onRequest({request,db});assert.equal(response.status,200);const data=await response.json();assert.equal(data.source,'anonymous:embed:test');assert.equal(data.upstreamRead,false);assert.equal(JSON.stringify(data).includes('must-not-be-used'),false);
 });
+
+test('production GET image proxy requires D1-permitted photo URL and blocks cross-site requests', async () => {
+  const db = database();
+  const allowedUrl = 'https://scontent.cdninstagram.com/AAA.jpg';
+  const uncachedUrl = 'https://scontent.cdninstagram.com/EVIL.jpg';
+  const req = (img, headers = {}) => new Request(`https://example.com/api/instagram?image=${encodeURIComponent(img)}`, { headers });
+
+  assert.equal((await onRequest({ request: req(uncachedUrl), db })).status, 403);
+  assert.equal((await onRequest({ request: req(allowedUrl, { 'Sec-Fetch-Site': 'cross-site' }), db })).status, 403);
+
+  await collectPersisted({ db, url: url('AAA'), fetcher: async () => page('AAA'), collectorOptions: options });
+  const store = createStore(db);
+  assert.equal(await store.permitsImage(allowedUrl), true);
+  assert.equal(await store.permitsImage(uncachedUrl), false);
+});

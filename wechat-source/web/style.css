@@ -8,7 +8,7 @@
   --ink: #161513;
   --ink-2: #2a2824;
   --muted: #6b665c;
-  --faint: #706b62;
+  --faint: #6d675e;
   --line: #d9d3c6;
   --accent: #ff4f00;
   --accent-ink: #b33a00;
@@ -79,7 +79,7 @@ label, summary, .summary { font-size: 14px; font-weight: 650; }
 .compose > label, .field label { font: 600 13px/1.35 var(--sans); color: var(--muted); }
 textarea, select, button { font: inherit; }
 textarea, select { background: var(--paper); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; transition: border-color .2s, box-shadow .2s; }
-textarea:focus, select:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(22, 21, 19, .07); }
+textarea:focus, select:focus { outline: 2px solid transparent; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(22, 21, 19, .07); }
 textarea { width: 100%; min-height: 168px; padding: 14px 16px; margin-top: 10px; display: block; resize: vertical; font: 13px/1.7 var(--mono); }
 textarea::placeholder { color: var(--faint); font-family: var(--sans); font-size: 14px; }
 textarea[aria-invalid="true"] { border-color: var(--danger); }
