@@ -113,3 +113,40 @@ test('stopping ZIP creation before the next image prevents further blob reads', 
   const second = {name: 'A/02.jpg', blob: {arrayBuffer: () => assert.fail('unexpected blob read')}};
   await assert.rejects(zipPhotos([first, second], controller.signal), {name: 'AbortError'});
 });
+
+test('removing a post synchronizes counts, refreshing and a 503 preserve exclusions', async () => {
+  let signature = 0, path = 'same';
+  const c = client({fetcher: async (_, init) => {
+    const code = JSON.parse(init.body).url.split('/')[4];
+    if (signature < 0) return {ok:false, json:async () => ({error:'异常'})};
+    const data = await post(code).json();
+    data.photos[0].url = 'https://scontent.cdninstagram.com/' + path + '.jpg?sig=' + signature++;
+    return Response.json(data);
+  }});
+  const first = () => c.get('posts').children[0].children[1].children[0].children[0].children[1];
+  c.get('links').value = [postURL('A'),postURL('B')].join('\n');
+  await c.submit();
+  c.get('links').value = postURL('A');
+  await c.submit();
+  assert.equal(c.get('summary').textContent, '共 1 张 · 已选 1 张');
+  assert.equal(c.get('download').textContent, '下载 ZIP（1）');
+  first().checked = false;
+  await c.submit();
+  assert.equal(first().checked, false);
+  assert.equal(c.get('download').disabled, true);
+  signature = -1;
+  await c.submit();
+  assert.equal(first().checked, false);
+  assert.match(c.get('posts').children[0].children[2].children[0].textContent, /已保留/);
+  first().checked = true;
+  signature = 10; path = 'different';
+  await c.submit();
+  assert.equal(first().checked, false);
+  assert.match(c.get('posts').children[0].children[0].children[1].textContent, /重新核对/);
+});
+
+test('photo link form cannot disclose user input when scripts fail to initialize', async () => {
+  const html = await readFile(new URL('../public/instagram/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<button [^>]*id="parse"[^>]*disabled/);
+  assert.doesNotMatch(html, /<textarea[^>]*name=/);
+});

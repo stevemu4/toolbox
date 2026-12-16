@@ -109,8 +109,8 @@ function receiveLink() {
 
 const proxy = photo => '/api/instagram?image=' + encodeURIComponent(photo.url);
 
-function startBatch(urls, keepExisting = false) {
-  const previous = keepExisting ? new Map(batch.filter(task => task.state === 'done').map(task => [task.url, task])) : new Map();
+function startBatch(urls) {
+  const previous = new Map(batch.map(task => [task.url, task]));
   $('posts').replaceChildren();
   batch = urls.map(url => {
     const reused = previous.get(url);
@@ -125,23 +125,27 @@ function startBatch(urls, keepExisting = false) {
   $('empty').hidden = true;
   $('results').hidden = false;
   showMessage('download-status', '');
+  syncActions();
 }
 
 function showPostMessage(task, message, error = false) {
   const note = document.createElement('p');
   note.className = 'post-message' + (error ? ' error' : '');
   note.textContent = task.url.split('/')[4] + ' · ' + message;
-  task.section.replaceChildren(note);
+  if (task.photos.length) {
+    note.textContent += ' 上次的选择已保留，旧照片地址可能已过期。';
+    task.notice.replaceChildren(note);
+  } else task.section.replaceChildren(note);
 }
 
-function photoCard(photo, post, task) {
+function photoCard(photo, post, task, checked) {
   const card = document.createElement('div');
   card.className = 'photo-card';
   const label = document.createElement('label');
   label.className = 'photo-label';
   const input = document.createElement('input');
   input.type = 'checkbox';
-  input.checked = true;
+  input.checked = checked;
   input.setAttribute('aria-label', `选择 ${post.code} 第 ${photo.index} 张照片`);
   input.addEventListener('change', syncActions);
   const img = document.createElement('img');
@@ -167,6 +171,7 @@ function photoCard(photo, post, task) {
   button.className = 'single-download';
   button.type = 'button';
   button.textContent = '下载这张';
+  button.setAttribute('aria-label', `下载这张 · ${post.code} 第 ${photo.index} 张照片`);
   const entry = {...photo, code: post.code, input, button};
   task.photos.push(entry);
   button.addEventListener('click', () => download([entry], false));
@@ -174,8 +179,19 @@ function photoCard(photo, post, task) {
   return card;
 }
 
+// A signed CDN URL can rotate. Restore a selection only for the same
+// post, position, asset path and dimensions. Never assume a new item was selected.
+function samePhoto(previous, photo) {
+  return previous.index === photo.index && previous.width === photo.width &&
+    previous.height === photo.height &&
+    new URL(previous.url).pathname === new URL(photo.url).pathname;
+}
+
 function showPost(task, post) {
-  task.photos = [];
+  const prior = task.photos;
+  const preserved = post.photos.map(photo => prior.find(old => samePhoto(old, photo)));
+  const changed = prior.length && (prior.length !== post.photos.length || preserved.includes(undefined));
+  const next = {photos: []};
   const heading = document.createElement('div');
   heading.className = 'post-heading';
   const title = document.createElement('strong');
@@ -185,7 +201,6 @@ function showPost(task, post) {
   if (post.skippedVideos) notes.push(`跳过 ${post.skippedVideos} 个视频`);
   if (post.complete === null) notes.push('原帖总数未知');
   if (post.complete === false) notes.push(`原帖共 ${post.declaredCount} 项，只读到部分内容`);
-  detail.textContent = notes.join(' · ');
   const source = document.createElement('a');
   source.href = task.url;
   source.target = '_blank';
@@ -194,14 +209,26 @@ function showPost(task, post) {
   heading.append(title, detail, source);
   const grid = document.createElement('div');
   grid.className = 'photo-grid';
-  for (const photo of post.photos) grid.append(photoCard(photo, post, task));
-  task.section.replaceChildren(heading, grid);
+  post.photos.forEach((photo, i) => {
+    const checked = prior.length ? Boolean(preserved[i]?.input.checked) : true;
+    grid.append(photoCard(photo, post, next, checked));
+  });
+  const notice = document.createElement('div');
+  if (changed) notes.push('内容有变化，请重新核对。无法确认的照片未勾选');
+  detail.textContent = notes.join(' · ');
+  task.section.replaceChildren(heading, grid, notice);
+  task.photos = next.photos;
+  task.notice = notice;
 }
 
-async function parsePending() {
+async function parsePending(only = null) {
   if (phase !== 'idle' || retryUntil > Date.now()) return;
-  const tasks = batch.filter(task => task.state !== 'done');
-  if (!tasks.length) return;
+  const tasks = only ?? batch.filter(task => task.state !== 'done');
+  if (!tasks.length) {
+    showMessage('status', `当前清单保留了 ${batch.length} 个已读取的帖子。`);
+    syncActions();
+    return;
+  }
   const signal = begin('parse');
   try {
     for (const [index, task] of tasks.entries()) {
@@ -227,7 +254,9 @@ async function parsePending() {
             stopBatch: data.stopBatch || retryUntil > Date.now(),
           });
         }
-        if (!Array.isArray(data.photos)) throw new Error('照片清单格式异常，请稍后再试。');
+        if (data.code !== task.url.split('/')[4] || !Array.isArray(data.photos) || !data.photos.length ||
+            !data.photos.every(p => p.url && Number.isSafeInteger(p.index) && p.index > 0) ||
+            new Set(data.photos.map(p => p.index)).size !== data.photos.length) throw new Error('照片清单格式异常，请稍后再试。');
         showPost(task, data);
         task.state = 'done';
         analytics.finish('parse', 'success', eventId, data.photos.length);
@@ -324,13 +353,13 @@ $('link-form').addEventListener('submit', event => {
     return;
   }
   const same = urls.length === batch.length && urls.every((url, i) => url === batch[i].url);
-  if (!same) startBatch(urls, true);
-  else if (batch.every(task => task.state === 'done')) startBatch(urls, false);
-  return parsePending();
+  if (!same) startBatch(urls);
+  const refresh = same && batch.every(task => task.state === 'done');
+  return parsePending(refresh ? batch : null);
 });
 $('cancel').addEventListener('click', () => controller?.abort());
 $('stop-download').addEventListener('click', () => controller?.abort());
-$('retry').addEventListener('click', parsePending);
+$('retry').addEventListener('click', () => parsePending());
 for (const [id, checked] of [['select-all', true], ['select-none', false]]) {
   $(id).addEventListener('click', () => {
     for (const task of batch) for (const entry of task.photos) entry.input.checked = checked;
@@ -353,6 +382,7 @@ if (selectionBar && typeof ResizeObserver === 'function') {
   }).observe(selectionBar);
 }
 
+showMessage('status', '等待读取帖子');
 receiveLink();
 if (retryUntil > Date.now()) pauseRequests(0);
 syncActions();

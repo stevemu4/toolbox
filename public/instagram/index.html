@@ -7,7 +7,7 @@
   <title>Instagram 照片下载 · 轻工具</title>
   <meta name="description" content="批量读取公开 Instagram 帖子，挑选照片并按原帖顺序打包下载。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/instagram.css?v=4">
+  <link rel="stylesheet" href="/assets/instagram.css?v=5">
 </head>
 <body>
   <a class="skip" href="#links">跳至帖子输入</a>
@@ -26,13 +26,13 @@
         <h2 id="input-title"><label for="links">帖子链接</label></h2>
         <p id="input-help" class="help">每行一个链接，每次最多 10 个帖子。重复链接会自动合并。</p>
         <form id="link-form">
-          <textarea id="links" name="links" rows="3" maxlength="10000" placeholder="https://www.instagram.com/p/…" aria-describedby="input-help" required spellcheck="false" autocapitalize="none"></textarea>
+          <textarea id="links" rows="3" maxlength="10000" placeholder="https://www.instagram.com/p/…" aria-describedby="input-help" required spellcheck="false" autocapitalize="none"></textarea>
           <div class="actions">
-            <button class="primary" id="parse" type="submit">读取照片</button>
+            <button class="primary" id="parse" type="submit" disabled>读取照片</button>
             <button class="secondary" id="cancel" type="button" hidden>停止读取</button>
           </div>
         </form>
-        <p id="status" role="status" aria-live="polite">等待读取帖子</p>
+        <p id="status" role="status" aria-live="polite">正在加载工具。如果按钮持续不可用，请检查浏览器是否允许脚本并刷新。</p>
         <button id="retry" class="secondary" type="button" hidden>继续未完成的帖子</button>
       </section>
       <section class="result-panel" aria-labelledby="results-title">
@@ -63,6 +63,6 @@
     </details>
   </main>
   <footer><span>轻工具 <i>/</i> Instagram 照片下载</span><a href="/privacy/">匿名统计说明</a></footer>
-  <script type="module" src="/assets/instagram.js?v=8"></script>
+  <script type="module" src="/assets/instagram.js?v=9"></script>
 </body>
 </html>
