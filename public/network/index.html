@@ -7,9 +7,9 @@
   <title>网络测速 · 轻工具</title>
   <meta name="description" content="测量当前设备的下载、上传和请求延迟，记录不同线路的表现。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/network.css?v=5">
+  <link rel="stylesheet" href="/assets/network.css?v=6">
   <script defer src="/assets/analytics.js?v=5"></script>
-  <script defer src="/assets/network.js?v=5"></script>
+  <script defer src="/assets/network.js?v=6"></script>
 </head>
 <body>
   <a class="skip" href="#measurement">跳到测速</a>
@@ -20,23 +20,30 @@
   <div class="ruler" aria-hidden="true"></div>
   <main>
     <header>
-      <span class="eyebrow">Speed test · Cloudflare</span>
+      <span class="eyebrow">Network speed</span>
       <h1>网络测速</h1>
-      <p>从这台设备测下载、上传和延迟。换一条线路再测，两次结果放在一起比。</p>
+      <p>先测国内，再测海外。连接节点后，也能对照上次关闭代理时的网速。</p>
     </header>
 
     <section class="workbench" aria-label="测速工作台" id="measurement">
       <form class="settings panel" id="settings">
         <h2><span class="step" aria-hidden="true">A</span>测速设置</h2>
+        <label for="target">测速范围</label>
+        <select id="target">
+          <option value="both">国内 + 海外</option>
+          <option value="cn">仅国内</option>
+          <option value="global">仅海外</option>
+        </select>
         <label for="mode">测试模式</label>
         <select id="mode">
-          <option value="light">省流量 · 最多 8 MB</option>
-          <option value="quick" selected>快速 · 最多 56 MB</option>
-          <option value="standard">标准 · 最多 224 MB</option>
+          <option value="light">省流量</option>
+          <option value="quick" selected>快速</option>
+          <option value="standard">标准</option>
         </select>
-        <p id="mode-help">下载最多 40 MB，上传最多 16 MB。</p>
+        <p id="mode-help">预计最多 60 MB，另计协议开销。</p>
         <label for="label">线路备注 <small>选填</small></label>
         <input id="label" placeholder="如：家中 Wi-Fi" maxlength="60" autocomplete="off">
+        <p class="baseline-link"><a id="base-link" href="#cn-base">首次使用？先测直连基准 ↓</a></p>
         <div class="action-row">
           <button type="submit" class="primary" id="start">开始测速</button>
           <button type="button" class="stop" id="stop" hidden>停止测速</button>
@@ -45,6 +52,17 @@
 
       <div class="readout panel">
         <div class="readout-head"><h2><span class="live-dot" aria-hidden="true"></span>实时读数</h2><span id="traffic">尚未消耗测速流量</span></div>
+        <div id="domestic">
+          <h3 class="lane">国内 <span>npmmirror</span><small id="cn-state">等待开始</small></h3>
+          <div class="metrics">
+            <div class="metric"><span class="label">↓ 下载</span><strong id="cn-down">—</strong><span class="unit">Mbps</span></div>
+            <div class="metric"><span class="label">直连基准</span><strong id="cn-ref">—</strong><span class="unit">Mbps</span></div>
+            <div class="metric"><span class="label">↔ 延迟</span><strong id="cn-ping">—</strong><span class="unit">ms</span></div>
+          </div>
+          <p id="cn-delta"></p>
+        </div>
+        <div id="international">
+        <h3 class="lane">海外 <span>Cloudflare</span><small id="cf-state">按实际机房接入</small></h3>
         <div class="metrics">
           <div class="metric"><span class="label">↓ 下载 <em>Down</em></span><strong id="down">—</strong><span class="unit">Mbps</span><small id="down-sub">平均接收速率</small></div>
           <div class="metric"><span class="label">↑ 上传 <em>Up</em></span><strong id="up">—</strong><span class="unit">Mbps</span><small id="up-sub">平均发送速率</small></div>
@@ -61,15 +79,21 @@
             <path class="trace" id="trace"/>
           </svg>
         </div>
+        </div>
         <div class="statusline"><strong id="status" role="status">等待开始</strong><span id="progress-value">0%</span></div>
         <progress id="progress" value="0" max="100" aria-label="测速进度"></progress>
-        <p id="meta">测速目标为 speed.cloudflare.com。</p>
+        <p id="meta">国内请求也可能经过节点。全局代理下请参考已保存的直连基准。</p>
       </div>
     </section>
 
+    <section class="cn-base panel" id="cn-base" tabindex="-1">
+      <div><h2>国内直连基准</h2><p id="cn-info"></p><p id="cn-note" role="status"></p></div>
+      <div><label class="confirm"><input type="checkbox" id="cn-confirm">我已关闭代理或 VPN</label>
+      <button type="button" class="secondary" id="cn-save" disabled>测量并保存国内基准</button></div>
+    </section>
     <section class="history-section" aria-labelledby="history-title">
       <div class="section-head">
-        <div><h2 id="history-title"><span class="step" aria-hidden="true">B</span>测速记录</h2><p>最近 50 条完整结果保存在此浏览器。</p></div>
+        <div><h2 id="history-title"><span class="step" aria-hidden="true">B</span>测速记录</h2><p>最近 50 次完整海外测速，可展开查看同次国内结果。国内单测仅显示本次读数。</p></div>
       </div>
       <div id="comparison" class="compare panel" hidden>
         <div class="compare-head">
@@ -100,7 +124,7 @@
     </section>
 
     <section class="route panel" aria-labelledby="route-title">
-      <div class="section-head"><h2 id="route-title"><span class="step" aria-hidden="true">C</span>出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
+      <div class="section-head"><h2 id="route-title"><span class="step" aria-hidden="true">C</span>海外出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
       <dl class="identity">
         <div><dt>出口 IP</dt><dd id="exit-ip">—</dd></div>
         <div><dt>出口估计地区</dt><dd id="exit-region">—</dd></div>
@@ -108,7 +132,7 @@
       </dl>
       <p id="route-detail">测试前后各查询一次出口。使用 VPN 时，可在客户端连接记录中核对测速域名。</p>
       <details>
-        <summary>设置直连基准</summary>
+        <summary>设置海外出口基准</summary>
         <p id="baseline-info"></p>
         <label class="confirm"><input type="checkbox" id="baseline-confirm" disabled>我确认本次完整测试时已关闭 VPN 或代理</label>
         <button type="button" class="secondary" id="save-baseline" disabled>将本次设为基准</button>
@@ -117,7 +141,9 @@
     </section>
     <details class="help panel">
       <summary>测速方法与结果说明</summary>
-      <p>延迟取预热后五次 HTTPS 往返时间的中位数，包含服务处理时间。下载和上传依次进行，每阶段用两个并发请求，以成功传输的字节数除以总耗时。Mbps 除以 8 即为 MB/s。</p>
+      <p>国内使用 cdn.npmmirror.com 的公开文件，预热后取三次小请求的中位延迟，再单连接下载 1 MB 或 4 MB。只测下载与延迟。结果反映当前访问该镜像的速度，CDN 调度和分流均会影响读数，无法据此确定物理机房或宽带上限。</p>
+      <p>国内基准需关闭代理后在同一网络测量。连接节点后，如果希望国内走直连、海外走代理，请在客户端核对两个测速域名的路由。网页不会切换你的代理。</p>
+      <p>海外目标为 speed.cloudflare.com，结果仅代表到本次接入机房的速度。延迟取预热后五次 HTTPS 往返时间的中位数，包含服务处理时间。下载和上传依次进行，每阶段用两个并发请求，以成功传输的字节数除以总耗时。Mbps 除以 8 即为 MB/s。</p>
       <p>曲线显示当前阶段已完成传输量除以该阶段已用时间。每批传输完成或计时器更新时采样，横向间距不等于经过的时间。只保留最近 90 个点，切换到上传时重新绘制。</p>
       <p>测速载荷受所选模式限制，协议开销另计。计量网络可选省流量模式。停止、超时或失败的测试不写入历史。比较时尽量保持模式、机房及其他网络活动一致。</p>
       <p>出口地区来自 Cloudflare 的 IP 定位。测速机房是接收请求的数据中心。切换 Wi-Fi、热点或运营商也可能改变出口 IP，更换网络后应重新设置直连基准。</p>

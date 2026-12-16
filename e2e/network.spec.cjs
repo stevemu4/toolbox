@@ -54,6 +54,7 @@ test('测速双标签稳定比较、脱敏分享和离线单文件', async ({ co
   const compare = () => a.locator('#comparison-result').innerText();
   assert.match(await compare(), /\+90 Mbps/);
   const run = async p => {
+    await p.selectOption('#target','global');
     await p.selectOption('#mode', 'light');
     await p.click('#start');
     await p.getByText('测速完成，已保存到本机').waitFor({ timeout: 18000 });
@@ -90,4 +91,56 @@ test('测速双标签稳定比较、脱敏分享和离线单文件', async ({ co
   await a.click('#copy');
   assert.equal((await a.evaluate(() => window.copyBuffer)).split('\n').length, 2);
   assert.deepEqual(errors, []);
+});
+
+test('国内基准须确认，国内与海外串行，单侧失败保留另一侧',async({page:p,baseURL})=>{
+  const events=[];
+  let failCN=false, failGlobal=false;
+  await p.route('**/*',async r=>{
+    const q=r.request(),u=new URL(q.url());
+    if(u.origin===baseURL)return r.continue();
+    const headers={'Access-Control-Allow-Origin':'*','Access-Control-Allow-Headers':'*','Access-Control-Expose-Headers':'cf-meta-upload-bytes'};
+    if(u.hostname==='cdn.npmmirror.com'){
+      events.push('cn');
+      const n=1+Number(q.headers().range.split('-')[1]);
+      return r.fulfill({status:206,headers:{...headers,'Content-Length':String(failCN?1:n)},body:Buffer.alloc(failCN?1:n)});
+    }
+    if(u.hostname!=='speed.cloudflare.com')return r.abort();
+    events.push('global');
+    if(failGlobal)return r.abort();
+    if(u.pathname.includes('trace'))return r.fulfill({headers,body:'ip=192.0.2.1\nloc=JP\ncolo=NRT\n'});
+    const n=Number(u.searchParams.get('bytes'));
+    return r.fulfill({headers:{...headers,'cf-meta-upload-bytes':String(n)},body:Buffer.alloc(q.method()==='POST'?0:n)});
+  });
+  await p.goto('/network/');
+  await p.selectOption('#mode','light');
+  assert.equal(await p.isDisabled('#cn-save'),true);
+  await p.check('#cn-confirm'); await p.click('#cn-save');await p.waitForSelector('#start:visible');
+  assert.equal(events.join('/'),'cn/cn/cn/cn/cn');
+  const read=()=>p.evaluate(()=>JSON.parse(localStorage.getItem('toolbox-cn-direct-v1')));
+  const base=await read();
+  assert.equal(base.bytes,1e6);assert(base.down>0);
+  await p.reload();await p.selectOption('#mode','light');
+  assert.notEqual(await p.textContent('#cn-ref'),'—');
+  events.length=0;
+  const run=async()=>{await p.click('#start');await p.waitForSelector('#start:visible')};
+  await run();
+  assert.equal(events.indexOf('global'),5);assert.equal(events.lastIndexOf('cn'),4);
+  assert.match(await p.innerText('#cn-delta'),/%/);
+  const rec=await p.evaluate(k=>JSON.parse(localStorage.getItem(k))[0],key);
+  assert.equal(rec.domestic.bytes,1e6);assert.equal(rec.bytes,9e6);
+  assert.match(await p.innerText('#history'),/国内/);
+  for(const width of [320,390,1440]){
+    await p.setViewportSize({width,height:900});
+    assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width);
+    await p.screenshot({path:shots+'/pair'+width+'.png'});
+  }
+  failCN=true;
+  await run();assert.match(await p.innerText('#status'),/国内测速失败/);assert.notEqual(await p.textContent('#down'),'—');
+  assert.equal(await p.innerText('#cn-down'),'—');
+  failCN=false;failGlobal=true;
+  await run();assert.notEqual(await p.innerText('#cn-down'),'—');assert.match(await p.innerText('#status'),/未完成/);
+  assert.deepEqual(await read(),base);
+  await p.selectOption('#target','cn');events.length=0;await run();assert(!events.includes('global'));
+  assert.deepEqual(await read(),base);
 });

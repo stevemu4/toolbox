@@ -224,7 +224,7 @@ test('摘要仅含所选两条和限制，完整导出保留全列并处理危�
   assert.doesNotMatch(text, /secret|2026|203\.0|198\.51|60\.0|基准|NRT/);
   await t.nodes.get('copy-all').on.click();
   assert.equal(text.split('\n').length, 4);
-  assert(text.split('\n').every(row => row.split('\t').length === 13));
+  assert(text.split('\n').every(row => row.split('\t').length === 16));
   assert(text.includes(ip) && text.includes(other) && text.includes("'=secret"));
   t.context.navigator.clipboard.writeText = async () => { throw Error('denied'); };
   t.context.document.execCommand = () => false;

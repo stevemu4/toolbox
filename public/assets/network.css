@@ -116,6 +116,41 @@ body:has(#stop:not([hidden])) .live-dot { background: var(--accent); box-shadow:
 #progress::-moz-progress-bar { background: var(--accent); }
 .error { color: #ff9a7a; }
 
+/* 两条线路共用一组操作，按顺序测量。 */
+.lane { display:flex; gap:9px; align-items:baseline; margin-top:15px; border-top:1px solid #ffffff24; padding-top:12px; }
+.lane span { font:12px var(--mono); color:#c8c0af; }
+.lane small { margin-left:auto; text-align:right; overflow-wrap:anywhere; }
+.readout .metrics { margin:12px 0 8px; }
+.readout .metric strong { font-size:clamp(17px,6.6cqi,50px);margin-top:8px; }
+.readout .chart { height:42px; margin-bottom:8px; }
+#cn-delta { color:#dfd7c8; font-size:13px; overflow-wrap:anywhere; }
+.statusline { margin-top:auto; padding-top:10px; }
+.cn-base { padding:18px 26px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; margin-top:14px; }
+.cn-base p { margin-top:5px; font-size:14px; color:var(--muted);max-width:48em }
+.cn-base .confirm { margin:0 0 8px; }
+.settings { min-width:0; justify-content:center; }
+#mode-help { min-height:2em; }
+#meta { overflow-wrap:anywhere; }
+@media(max-width:820px) {
+  header .eyebrow,.settings h2 {display:none}
+  header {padding:12px 0 16px}
+  header h1 {margin:0;font-size:36px}
+  header p {font-size:14px;margin-top:6px}
+  .settings {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px;padding:14px}
+  .settings label[for=target],.settings label[for=mode] {grid-row:1;margin:0}
+  #target,#mode {grid-row:2;font-size:14px;padding:7px 22px 7px 8px; background-position:right 6px center}
+  .settings label[for=label],.settings .action-row,#label,#mode-help {grid-column:1/-1;margin:0;padding-top:0}
+  .settings label[for=label] {margin-top:2px}
+  #label {padding:6px 10px;min-height:38px}
+  #mode-help {min-height:0;font-size:12px}
+  .cn-base {padding:16px}
+  .lane {flex-wrap:wrap;gap:6px}
+  .readout .metric strong {font-size:clamp(17px,7.3cqi,42px)}
+}
+.baseline-link { font-size:14px; margin-top:18px; color:var(--accent-ink);text-underline-offset:4px;grid-column:1/-1 }
+#cn-base:target{border-color:var(--accent-ink)}
+@media(max-width:820px){.baseline-link{margin:0;font-size:13px}}
+@media(max-height:520px) and (min-width:821px){.baseline-link{display:none}}
 /* 记录 */
 .history-section { margin: 56px 0 20px; }
 .section-head { margin-bottom: 16px; align-items: flex-start; }
@@ -214,15 +249,16 @@ footer a:hover { color: var(--accent-ink); }
   .settings, .readout { padding: 22px; }
 }
 /* Phones held sideways: keep all settings and the run action together. */
-@media (max-height: 520px) and (min-width: 540px) {
+@media (max-height: 520px) and (min-width: 821px) {
   .site-nav { min-height: 44px; }
   header { padding: 10px 0 12px; }
   header .eyebrow { display: none; }
   h1 { margin: 0; font-size: 32px; }
   header p { margin-top: 4px; font-size: 14px; }
   .workbench { grid-template-columns: minmax(0, 1fr); }
-  .settings { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; grid-template-areas: "title title title" "mode-label name-label ." "mode name action" "help help help"; align-items: center; gap: 6px 12px; padding: 14px; }
+  .settings { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)) auto; grid-template-areas: "title title title title" "region-label mode-label name-label ." "region mode name action" "help help help help"; align-items: center; gap: 6px 12px; padding: 14px; }
   .settings h2 { grid-area: title; }
+  .settings label[for=target]{grid-area:region-label} #target{grid-area:region}
   .settings > label { margin: 4px 0 0; }
   .settings label[for="mode"] { grid-area: mode-label; }
   .settings label[for="label"] { grid-area: name-label; }
@@ -233,4 +269,16 @@ footer a:hover { color: var(--accent-ink); }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media(min-width:821px){
+  header {padding:20px 0}
+  header h1 {font-size:clamp(42px,4vw,56px);margin-top:5px}
+  .settings,.readout {padding:22px 26px}
+  .settings {justify-content:flex-start}
+  .settings .action-row {margin-top:0}
+  .readout .lane {margin-top:10px;padding-top:8px}
+  .readout .metrics {margin:9px 0 6px}
+  .readout .metric strong {font-size:clamp(20px,5.8cqi,44px)}
+  .readout .metric small {margin-top:3px}
+  .readout .chart {height:35px}
 }
