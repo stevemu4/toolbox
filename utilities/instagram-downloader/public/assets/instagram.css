@@ -142,3 +142,7 @@ footer a:hover { color: var(--accent-ink); }
 }
 
 .refresh-post { padding: 8px 12px; font-size: 13px; }
+
+.photo-progress:not(:empty) { display: block; padding: 6px; background: var(--paper-2); color: var(--ink); text-align: center; font-size: .8125rem; }
+#save-partial { margin-top: 10px; }
+#download-status { overflow-wrap: anywhere; }

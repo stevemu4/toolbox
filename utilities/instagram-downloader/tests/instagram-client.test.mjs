@@ -25,7 +25,8 @@ function client({fetcher, hash = '', draft = '', now = Date.now} = {}) {
   }
   get('links').value = draft;
   const location = new URL('https://host.example/instagram/' + hash);
-  const window = {location, addEventListener() {}, history: {replaceState(_state, _name, next) { location.href = new URL(next, location).href; }}};
+  const listeners = {};
+  const window = {location, addEventListener(name,fn) { listeners[name]=fn; }, history: {replaceState(_state, _name, next) { location.href = new URL(next, location).href; }}};
   const context = {
     document: {getElementById: get, createElement: element}, window, URL, URLSearchParams, AbortController,
     Date: class extends Date { static now = now; }, DOMException, setTimeout, clearTimeout, clearInterval, setInterval: () => 1,
@@ -34,7 +35,7 @@ function client({fetcher, hash = '', draft = '', now = Date.now} = {}) {
     fetch: fetcher || (() => { throw Error('unexpected network request'); }),
   };
   vm.runInNewContext(source, context);
-  return {get, cookies, events, context, location, submit: () => get('link-form').events.submit({preventDefault() {}})};
+  return {get, cookies, events, context, location, pagehide:()=>listeners.pagehide(), submit: () => get('link-form').events.submit({preventDefault() {}})};
 }
 
 test('cooldown stops even a busy response without stopBatch; only unfinished posts retry in order', async () => {
@@ -200,4 +201,107 @@ test('cancel during busy delay aborts the timer and makes no follow-up request',
   await work;
   assert.equal(count,1);
   assert.equal(c.events.at(-1)[1],'cancel');
+});
+
+function interruptedBatch(failAt, sizes = []) {
+  const calls = [], saves = [];
+  const c = client({fetcher:async (url,init)=>{
+    if (init.body) {
+      const p=await post('A').json();
+      p.photos=[1,3,4].map(index=>({...p.photos[0],index,url:'https://mock.cdninstagram.com/'+index+'.jpg'}));
+      return Response.json(p);
+    }
+    const index = +new URL(url,'https://local').searchParams.get('image').split('/').pop().split('.')[0];
+    calls.push(index);
+    if (index===failAt && calls.filter(n=>n===index).length===1) return Response.json({error:'临时错误'},{status:502});
+    if (sizes[index]) return {ok:true,headers:new Headers({'content-type':'image/jpeg'}),blob:async()=>({size:sizes[index]})};
+    return new Response('img'+index,{headers:{'content-type':'image/jpeg'}});
+  }});
+  c.context.zipPhotos=async files=>{saves.push(files.map(f=>f.name).join(','));return new Blob()};
+  c.context.document.body={append(){}};
+  const create=c.context.document.createElement;
+  c.context.document.createElement=tag=>({...create(tag),click(){},remove(){}});
+  c.context.setTimeout=()=>1;
+  c.context.URL=class extends URL {static createObjectURL(){return 'blob:demo'}};
+  c.get('links').value=postURL('A');
+  return {...c,calls,saves,download:()=>c.get('download').events.click(),partial:()=>c.get('save-partial').events.click()};
+}
+
+test('explicit partial ZIP and supplement do not redownload a completed image or renumber after skipped video', async () => {
+  const c=interruptedBatch(3);
+  await c.submit(); await c.download();
+  assert.deepEqual(c.calls,[1,3]);
+  assert.match(c.get('download-status').textContent,/A 第 3 张.*未尝试 1 张/);
+  assert.deepEqual(c.saves,[]);
+  await c.partial();
+  assert.equal(c.get('summary').textContent,'共 3 张 · 已选 2 张');
+  assert.equal(c.get('save-partial').hidden,true);
+  await c.download();
+  assert.deepEqual(c.calls,[1,3,3,4]);
+  assert.deepEqual(c.saves,['A/01.jpg','A/03.jpg,A/04.jpg']);
+});
+
+test('retry in place uses the retained prefix; empty failure never offers an empty ZIP', async () => {
+  const c=interruptedBatch(3);
+  await c.submit(); await c.download(); await c.download();
+  assert.deepEqual(c.calls,[1,3,3,4]);
+  assert.deepEqual(c.saves,['A/01.jpg,A/03.jpg,A/04.jpg']);
+  const d=interruptedBatch(1);
+  await d.submit(); await d.download(); await d.partial();
+  assert.equal(d.get('save-partial').hidden,true);
+  assert.deepEqual(d.saves,[]);
+});
+
+test('clearing selection releases temporary data and prevents obsolete partial download', async () => {
+  const c=interruptedBatch(3);
+  await c.submit(); await c.download();
+  c.get('select-none').events.click();
+  await c.partial();
+  assert.equal(c.get('save-partial').hidden,true);
+  assert.deepEqual(c.saves,[]);
+});
+
+test('archive capacity retains only the prefix within 200 MiB',async()=>{
+  const sizes=Array(11).fill(24*1024*1024);
+  const c=interruptedBatch(null,sizes);
+  const fetcher=c.context.fetch;
+  c.context.fetch=async (url,init)=>{
+    if(!init.body)return fetcher(url,init);
+    const p=await post('A').json();
+    p.photos=Array.from({length:10},(_,i)=>({...p.photos[0],index:i+1,url:'https://mock.cdninstagram.com/'+(i+1)+'.jpg'}));
+    return Response.json(p);
+  };
+  await c.submit(); await c.download();
+  assert.match(c.get('download-status').textContent,/200 MB.*已准备 8 张/);
+  await c.partial();
+  assert.equal(c.saves[0].split(',').length,8);
+  assert.equal(c.get('summary').textContent,'共 10 张 · 已选 2 张');
+});
+
+test('partial snapshot expires and is cleared by pagehide',async()=>{
+  for (const exit of [false,true]) {
+    const c=interruptedBatch(3);
+    let expired;
+    c.context.setTimeout=(fn,ms)=>{assert.equal(ms,180000);expired=fn;return 1};
+    await c.submit(); await c.download();
+    if (exit) c.pagehide();
+    else expired();
+    await c.partial();
+    assert.equal(c.get('save-partial').hidden,true);
+    assert.equal(c.get('summary').textContent,'共 3 张 · 已选 3 张');
+    assert.deepEqual(c.saves,[]);
+  }
+});
+
+test('interrupted photo retrieval never offers or saves a partial archive',async()=>{
+  const c=interruptedBatch(null);
+  const fetcher=c.context.fetch;
+  c.context.fetch=async (url,init)=>{
+    if (!init.body && url.includes('3.jpg')) c.get('stop-download').events.click();
+    return fetcher(url,init);
+  };
+  await c.submit(); await c.download(); await c.partial();
+  assert.equal(c.get('save-partial').hidden,true);
+  assert.equal(c.events.at(-1)[1],'cancel');
+  assert.deepEqual(c.saves,[]);
 });

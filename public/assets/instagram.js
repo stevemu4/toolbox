@@ -8,6 +8,12 @@ let controller = null;
 let phase = 'idle';
 let retryUntil = 0;
 let retryTimer;
+// Only the in-memory prefix of a failed ZIP attempt. No URLs or photos are
+// persisted. Invalidate the snapshot before any selection/catalog change.
+let partial = null;
+let partialTimer;
+let remainder = false;
+const batchLimit = 200 * 1024 * 1024;
 let imagesPausedUntil = 0;
 
 try {
@@ -35,6 +41,14 @@ function syncActions() {
     if (task.refresh) task.refresh.disabled = busy || remaining > 0;
   }
   $('download').textContent = selected ? `下载 ZIP（${selected}）` : '下载 ZIP';
+  if (partial?.full) {
+    $('download').textContent = '请先分包下载';
+    $('download').disabled = true;
+  } else if (partial) $('download').textContent = `继续准备剩余 ${selected - partial.files.length} 张`;
+  else if (remainder && selected) $('download').textContent = `仅补存 ${selected} 张`;
+  $('save-partial').hidden = !partial;
+  $('save-partial').disabled = busy;
+  if (partial) $('save-partial').textContent = `先下载已准备的 ${partial.files.length} 张`;
   $('select-all').disabled = busy || selected === entries.length;
   $('select-none').disabled = busy || !selected;
   for (const {input, button} of entries) {
@@ -116,6 +130,7 @@ function receiveLink() {
 const proxy = photo => '/api/instagram?image=' + encodeURIComponent(photo.url);
 
 function startBatch(urls) {
+  discardAttempt();
   const previous = new Map(batch.map(task => [task.url, task]));
   $('posts').replaceChildren();
   batch = urls.map(url => {
@@ -153,7 +168,7 @@ function photoCard(photo, post, task, checked) {
   input.type = 'checkbox';
   input.checked = checked;
   input.setAttribute('aria-label', `选择 ${post.code} 第 ${photo.index} 张照片`);
-  input.addEventListener('change', syncActions);
+  input.addEventListener('change', () => { discardAttempt(); syncActions(); });
   const img = document.createElement('img');
   img.alt = `${post.author || post.code} 的第 ${photo.index} 张照片`;
   img.loading = 'lazy';
@@ -178,10 +193,12 @@ function photoCard(photo, post, task, checked) {
   button.type = 'button';
   button.textContent = '下载这张';
   button.setAttribute('aria-label', `下载这张 · ${post.code} 第 ${photo.index} 张照片`);
-  const entry = {...photo, code: post.code, input, button};
+  const progress = document.createElement('span');
+  progress.className = 'photo-progress';
+  const entry = {...photo, code: post.code, input, button, progress};
   task.photos.push(entry);
   button.addEventListener('click', () => download([entry], false));
-  card.append(label, button);
+  card.append(label, button, progress);
   return card;
 }
 
@@ -283,7 +300,7 @@ async function parsePending(only = null) {
     syncActions();
     return;
   }
-  showMessage('download-status', '');
+  discardAttempt(false);
   const signal = begin('parse');
   try {
     for (const [index, task] of tasks.entries()) {
@@ -365,39 +382,104 @@ async function readPhoto(entry, signal) {
   return {name: `${entry.code}/${String(entry.index).padStart(2, '0')}.${extension}`, blob};
 }
 
-async function download(selected, archive) {
-  if (phase !== 'idle' || !selected.length || imagesPausedUntil > Date.now()) return;
+function clearPartial() {
+  clearTimeout(partialTimer);
+  partial = null;
+}
+
+function discardAttempt(resetRemainder = true) {
+  clearPartial();
+  if (resetRemainder) remainder = false;
+  for (const task of batch) {
+    for (const entry of task.photos) entry.progress.textContent = '';
+  }
+  showMessage('download-status', '');
+}
+
+function recordFailure(files, selected, error) {
+  const failed = selected[files.length];
+  const pending = selected.length - files.length - 1;
+  selected.forEach((entry, i) => {
+    entry.progress.textContent = i < files.length ? '已准备' : i === files.length ? '未入包' : '未尝试';
+  });
+  const message = `${failed.code} 第 ${failed.index} 张 · ${error.message}　已准备 ${files.length} 张，未尝试 ${pending} 张。`;
+  if (!files.length) {
+    showMessage('download-status', message + ' 未生成 ZIP。', true);
+    return;
+  }
+  partial = {files, selected, full: error.code === 'BATCH_LIMIT'};
+  showMessage('download-status', message + ' 可先存已准备的照片，再补存余下项。暂存 3 分钟，改选或重读即释放。', true);
+  partialTimer = setTimeout(() => {
+    discardAttempt(false);
+    syncActions();
+    showMessage('download-status', '临时文件已释放，勾选仍保留，请重新下载。');
+  }, 180000);
+}
+
+async function issueArchive(files, selected, signal) {
+  const incomplete = files.length < selected.length;
+  const blob = await zipPhotos(files, signal);
+  signal.throwIfAborted();
+  const suffix = incomplete ? '-partial' : remainder ? '-remaining' : '';
+  save(blob, `instagram-${new Date().toISOString().slice(0, 10)}${suffix}.zip`);
+  if (incomplete) {
+    selected.slice(0, files.length).forEach(entry => {
+      entry.input.checked = false;
+      entry.progress.textContent = '已发起下载';
+    });
+    remainder = true;
+    showMessage('download-status', `已发起部分 ZIP 下载（${files.length} 张），请在浏览器确认。仅勾选剩余 ${selected.length - files.length} 张，可补存。`);
+  } else {
+    discardAttempt();
+    showMessage('download-status', `已准备好 ${files.length} 张照片，请在浏览器下载列表中查看。`);
+  }
+}
+
+async function download(selected, archive, savePartial = false) {
+  if (phase !== 'idle' || !selected.length || (!savePartial && imagesPausedUntil > Date.now())) return;
+  const resume = archive && partial && partial.selected.length === selected.length &&
+    partial.selected.every((entry, i) => selected[i] === entry);
+  if (savePartial && !resume) return;
+  if (archive && !savePartial && partial?.full) return;
+  const files = resume ? partial.files : [];
+  if (archive || !partial) discardAttempt(false);
   const signal = begin('download');
-  const files = [];
-  let total = 0;
+  let total = files.reduce((value, file) => value + file.blob.size, 0);
   const eventId = analytics.start('download');
   try {
-    for (const [index, entry] of selected.entries()) {
+    for (let i = files.length; !savePartial && i < selected.length; i++) {
+      const entry = selected[i];
       signal.throwIfAborted();
-      showMessage('download-status', `正在准备 ${index + 1} / ${selected.length} 张照片…`);
-      let file;
+      showMessage('download-status', `正在准备 ${i + 1} / ${selected.length} 张照片…`);
       try {
-        file = await readPhoto(entry, signal);
+        const file = await readPhoto(entry, signal);
+        signal.throwIfAborted();
+        total += file.blob.size;
+        if (total > batchLimit) throw Object.assign(new Error('本包达到 200 MB 限制，请分批下载。'), {code:'BATCH_LIMIT'});
+        files.push(file);
       } catch (error) {
         signal.throwIfAborted();
-        const message = `${entry.code} 第 ${entry.index} 张 · ${error.message}`;
         if (error.code === 'IMAGE_EXPIRED') {
           const task = batch.find(item => item.photos.includes(entry));
           if (task) showPostMessage(task, '照片地址已失效，请点击本帖的“重新读取这条”。', true);
         }
-        throw new Error(message);
+        if (archive) {
+          recordFailure(files, selected, error);
+          analytics.finish('download', 'failed', eventId);
+          return;
+        }
+        throw new Error(`${entry.code} 第 ${entry.index} 张 · ${error.message}`);
       }
-      total += file.blob.size;
-      if (total > 200 * 1024 * 1024) throw new Error('本次照片超过 200 MB，请减少选择并分批下载。');
-      files.push(file);
     }
     signal.throwIfAborted();
     showMessage('download-status', '照片已就绪，正在生成下载文件…');
-    const blob = archive ? await zipPhotos(files, signal) : files[0].blob;
-    signal.throwIfAborted();
-    save(blob, archive ? `instagram-${new Date().toISOString().slice(0, 10)}.zip` : files[0].name.replace('/', '_'));
+    if (archive) {
+      await issueArchive(files, selected, signal);
+    } else {
+      save(files[0].blob, files[0].name.replace('/', '_'));
+      showMessage('download-status', '已发起单张下载，请在浏览器下载列表中查看。');
+    }
     analytics.finish('download', 'ready', eventId, files.length);
-    showMessage('download-status', `已准备好 ${files.length} 张照片，请在浏览器下载列表中查看。`);
   } catch (error) {
     analytics.finish('download', signal.aborted ? 'cancel' : 'failed', eventId);
     showMessage('download-status', signal.aborted ? '已停止下载，照片选择已保留。' : error.message, !signal.aborted);
@@ -424,13 +506,18 @@ $('stop-download').addEventListener('click', () => controller?.abort());
 $('retry').addEventListener('click', () => parsePending());
 for (const [id, checked] of [['select-all', true], ['select-none', false]]) {
   $(id).addEventListener('click', () => {
+    discardAttempt();
     for (const task of batch) for (const entry of task.photos) entry.input.checked = checked;
     syncActions();
   });
 }
-$('download').addEventListener('click', () => download(batch.flatMap(task => task.photos).filter(entry => entry.input.checked), true));
+const selectedPhotos = () => batch.flatMap(task => task.photos).filter(entry => entry.input.checked);
+$('download').addEventListener('click', () => download(selectedPhotos(), true));
+$('save-partial').addEventListener('click', () => download(selectedPhotos(), true, true));
 window.addEventListener('pagehide', () => {
   controller?.abort();
+  discardAttempt();
+  syncActions();
   for (const url of objectURLs) URL.revokeObjectURL(url);
   objectURLs.clear();
 });

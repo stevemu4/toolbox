@@ -7,7 +7,7 @@
   <title>Instagram 照片下载 · 轻工具</title>
   <meta name="description" content="批量读取公开 Instagram 帖子，挑选照片并按原帖顺序打包下载。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/instagram.css?v=6">
+  <link rel="stylesheet" href="/assets/instagram.css?v=7">
 </head>
 <body>
   <a class="skip" href="#links">跳至帖子输入</a>
@@ -52,6 +52,7 @@
             <button id="stop-download" class="secondary" type="button" hidden>停止下载</button>
           </div>
           <p id="download-status" role="status" aria-live="polite"></p>
+          <button type="button" class="secondary" id="save-partial" hidden>先下载已准备的照片</button>
           <div id="posts"></div>
         </div>
       </section>
@@ -63,6 +64,6 @@
     </details>
   </main>
   <footer><span>轻工具 <i>/</i> Instagram 照片下载</span><a href="/privacy/">匿名统计说明</a></footer>
-  <script type="module" src="/assets/instagram.js?v=11"></script>
+  <script type="module" src="/assets/instagram.js?v=12"></script>
 </body>
 </html>
