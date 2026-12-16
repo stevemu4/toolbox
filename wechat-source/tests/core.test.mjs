@@ -53,3 +53,23 @@ test('hosted tool accepts only its HTTPS origin, dedicated path and top frame',(
  assert.equal(trusted({url:'https://tools.auspex-ai.cn/wechat/',origin:'null'}),false);
  assert.equal(trusted({url:'https://tools.auspex-ai.cn/wechat/',frameId:1}),false);
 });
+
+test('both local extension entrypoints are narrowly scoped',()=>{
+  const base='http://127.0.0.1:8765';
+  for(const path of ['/','/index.html','/wechat/','/wechat/index.html'])assert(trusted({url:base+path,origin:base,frameId:0}));
+  for(const path of ['/wechat','/wechat/extra','/instagram/'])assert(!trusted({url:base+path}));
+  assert(!trusted({url:base+'/wechat/',frameId:8}));
+  assert(!trusted({url:'https://tools.auspex-ai.cn/'}));
+});
+
+test('manifest, local server, installer and both download links identify the same release',async()=>{
+  const read=path=>readFile(new URL(path,import.meta.url),'utf8');
+  const {version}=JSON.parse(await read('../extension/manifest.json'));
+  assert.equal(version,JSON.parse(await read('../package.json')).version);
+  assert((await read('../extension/安装说明.txt')).includes(version));
+  const filename='wechat-archive-extension-'+version+'.zip';
+  for(const file of ['../web/index.html','../../public/wechat/index.html','../server.mjs']){
+    assert((await read(file)).includes('/downloads/'+filename),file);
+  }
+  assert((await readFile(new URL('../../public/downloads/'+filename,import.meta.url))).length>0);
+});

@@ -7,7 +7,7 @@ export function trusted(sender) {
     if(sender.origin && sender.origin!==url.origin)return false;
     if(sender.frameId!==undefined && sender.frameId!==0)return false;
     if(url.username || url.password)return false;
-    return (url.origin===ORIGIN && url.pathname.startsWith('/wechat/')) || (url.origin==='http://127.0.0.1:8765' && (url.pathname==='/' || url.pathname==='/index.html'));
+    return (url.origin===ORIGIN && url.pathname.startsWith('/wechat/')) || (url.origin==='http://127.0.0.1:8765' && ['/','/index.html','/wechat/','/wechat/index.html'].includes(url.pathname));
   } catch { return false; }
 }
 export function validate(m) {

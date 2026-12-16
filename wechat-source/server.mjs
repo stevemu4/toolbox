@@ -2,7 +2,7 @@ import http from 'node:http';
 import {readFile} from 'node:fs/promises';
 
 const root = new URL('./web/', import.meta.url);
-const bundle = '/downloads/wechat-archive-extension-2.4.1.zip';
+const bundle = '/downloads/wechat-archive-extension-2.5.0.zip';
 const files = new Map([
   ['/', 'index.html'],
   ...['index.html', 'app.js', 'core.js', 'workspace.js', 'style.css', 'config.js'].map(name => ['/' + name, name]),

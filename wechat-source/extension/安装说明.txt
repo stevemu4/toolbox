@@ -1,4 +1,4 @@
-轻工具 · 公众号推文存档 2.4.1
+轻工具 · 公众号推文存档 2.5.0
 1. 解压并保留整个文件夹。
 2. 在 Chrome 地址栏输入 chrome://extensions，开启开发者模式，加载此文件夹。
 3. 打开 https://tools.auspex-ai.cn/wechat/，点击重新检测。

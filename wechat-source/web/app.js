@@ -23,6 +23,7 @@ let selected = storage.get('selected') || '';
 let activeId = null;
 let connection = 'checking';
 let version = '';
+let legacy = false;
 let connectionError = '';
 let busy = false;
 let refreshing;
@@ -64,7 +65,7 @@ function updateControls() {
   byId('connection').textContent = connected ? '扩展 ' + version + ' 已连接' :
     connection === 'checking' ? '正在检测扩展…' : '扩展未连接';
   byId('connection').dataset.state = connection;
-  byId('install').hidden = connected;
+  byId('install').hidden = connected && !legacy;
   byId('connection-help').textContent = connectionError || '在运行采集的电脑上安装一次，即可从这里开始存档。';
   byId('reconnect').disabled = !!refreshing || busy;
   byId('count').textContent = '已识别 ' + draft.links.length + ' 篇';
@@ -72,8 +73,8 @@ function updateControls() {
   draftInput.setAttribute('aria-invalid', String(Boolean(draft.error)));
   byId('copy-links').disabled = !draft.links.length;
   byId('append-handoff').hidden = !handoff;
-  byId('start').disabled = !connected || busy || !!activeId || !!draft.error || !draft.links.length;
-  byId('start-help').textContent = !connected ? '请连接桌面 Chrome 扩展后开始存档。' :
+  byId('start').disabled = legacy || !connected || busy || !!activeId || !!draft.error || !draft.links.length;
+  byId('start-help').textContent = legacy ? '升级扩展并重新检测后可开始新批次。' : !connected ? '请连接桌面 Chrome 扩展后开始存档。' :
     activeId ? '已有批次正在运行，结束后可开始下一批。' : '采集期间请保持 Chrome 与推文采集运行页打开。';
   byId('downloads').disabled = !connected || busy;
   byId('view-active').hidden = !activeId || activeId === selected;
@@ -82,7 +83,7 @@ function updateControls() {
   const canRetry = batch?.archiveMode === 'zip' && batch.jobs.some(needsRetry) &&
     !['downloaded','downloading','cleanup-pending'].includes(batch.package?.status);
   byId('retry').hidden = !canRetry || activeId === selected;
-  byId('retry').disabled = !connected || busy || !!activeId;
+  byId('retry').disabled = legacy || !connected || busy || !!activeId;
 }
 
 function archiveView(batch) {
@@ -104,7 +105,7 @@ function archiveView(batch) {
   }
   function button(label, type, extra = {}) {
     const btn = node('button', label, type === 'show' ? 'secondary' : 'primary');
-    btn.disabled = busy || connection !== 'connected' || (type !== 'show' && activeId === batch.id);
+    btn.disabled = (legacy && type === 'buildZip') || busy || connection !== 'connected' || (type !== 'show' && activeId === batch.id);
     btn.onclick = () => act(type, {batchId: batch.id, ...extra});
     box.append(btn);
   }
@@ -234,8 +235,9 @@ function refresh() {
       activeId = status.activeId;
       if (!selectedBatch()) selectBatch(activeId || batches[0]?.id || '');
       version = ping.version;
+      legacy = major === 2 && minor < 5;
       connection = 'connected';
-      connectionError = '';
+      connectionError = legacy ? '当前扩展可领取已有 ZIP。新任务、重试及重建需升级至 2.5.0。请覆盖原目录再重新加载，不要卸载扩展。' : '';
     } catch (error) {
       connection = 'disconnected';
       connectionError = error.message;
@@ -255,6 +257,9 @@ async function act(type, data = {}) {
   notice.textContent = '';
   try {
     if (refreshing) await refreshing;
+    if (connection !== 'connected' || (legacy && ['start','retry','buildZip'].includes(type))) {
+      throw Error(connectionError || '请重新检测扩展连接。');
+    }
     const response = await request(type, data);
     if (response.batchId) {
       selectBatch(response.batchId);

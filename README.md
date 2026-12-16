@@ -4,7 +4,7 @@
 
 ## 本机预览
 
-在仓库根目录运行 `npm run dev`，打开 [本机工具站](http://127.0.0.1:8765/)。测速会访问 Cloudflare。公众号需要在电脑 Chrome 中安装页面提供的 2.4.1 扩展。扩展信任本机 8765 端口，独立公众号服务与完整主站可任选一个占用该端口。统计页在本机使用内存数据，预览密码为 `local-preview-only`。
+在仓库根目录运行 `npm run dev`，打开 [本机工具站](http://127.0.0.1:8765/)。测速会访问 Cloudflare。公众号需要在电脑 Chrome 中安装页面提供的 2.5.0 扩展。扩展信任本机 8765 端口，独立公众号服务与完整主站可任选一个占用该端口。统计页在本机使用内存数据，预览密码为 `local-preview-only`。
 
 Instagram 下载器在主站同域提供页面和 API，海外 EdgeOne Cloud Functions 直接读取公开帖子，Blob 保存缓存、图片白名单与读取状态。本机运行 `npm run dev` 即可在 `/instagram/` 联调，本地缓存仅保存在内存中。
 
@@ -20,7 +20,7 @@ node -e "import('./server/analytics.mjs').then(m => console.log(m.hashAdminSecre
 
 静态主站无第三方构建依赖。所有多端共享产物以 `wechat-source/` 与 `public/network/` 为单一事实源：
 
-- `npm run sync`：同步 `wechat-source/extension/core.js`、同步 `wechat-source/web/` 到 `public/wechat/`、确定性打包 `public/downloads/wechat-archive-extension-2.4.1.zip`、并从主站源码重新生成离线单文件测速页 `utilities/connection-speed/index.html`。
+- `npm run sync`：同步 `wechat-source/extension/core.js`、同步 `wechat-source/web/` 到 `public/wechat/`、确定性打包 `public/downloads/wechat-archive-extension-2.5.0.zip`、并从主站源码重新生成离线单文件测速页 `utilities/connection-speed/index.html`。
 - `npm run check:sync`：校验所有共享文件、扩展 ZIP、离线单文件测速页与公共设计 Token 一致，且不存在废弃静态资产。
 - `npm run build`：先执行 `check:sync`，再将 `public/` 复制到 `dist/`。
 - `npm test`：运行同步校验、主站与匿名统计测试、前端交接与离线测速测试、公众号核心测试、Instagram 下载器测试与 `strawberry-stock` 测试。
