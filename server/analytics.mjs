@@ -94,6 +94,7 @@ async function reserveDay(store, day, visitor, events) {
   const eventPrefix = `events/${day}/${visitor}/`;
   const quotaPrefix = `quota/${day}/${visitor}/`;
   const revisions = await listBounded(store, quotaPrefix, limit);
+  if (revisions.truncated) throw Error('Incomplete quota history');
   let revision = revisions.blobs.length;
   let keys;
   if (revision) {
@@ -154,16 +155,32 @@ export function makeAnalytics(store, { adminHash, now = Date.now, reportBudgetMs
         // Enforce the 200-event daily cap against every Shanghai day partition targeted by this batch.
         const eventsByDay = new Map();
         for (const e of body.events) {
-          const day = dayKey(Math.min(timestamp, e.at));
+          // A validated timestamp (including up to 60s of clock skew) must map to
+          // the same quota and immutable event key, even when a retry crosses midnight.
+          const day = dayKey(e.at);
           const events = eventsByDay.get(day) || new Map();
           const suffix = `${e.type}/${paths[e.path]}/${e.id}`;
           if (!events.has(suffix)) events.set(suffix, countType(e.type) ? { photos: e.photos } : 1);
           eventsByDay.set(day, events);
         }
-        for (const [day, events] of eventsByDay) {
-          if (!await reserveDay(store, day, visitor, events)) return json({ error: '今日统计已达到上限' }, 429);
+        // Legacy clients can send multiple days at once. Keep unchanged 429/503
+        // semantics while allowing unaffected days to complete in the same request.
+        const partitions = [];
+        for (const date of [...eventsByDay.keys()].sort()) {
+          const events = eventsByDay.get(date);
+          const result = { date, accepted: 0, limited: 0, unconfirmed: 0 };
+          try {
+            if (await reserveDay(store, date, visitor, events)) result.accepted = events.size;
+            else result.limited = events.size;
+          } catch {
+            // Some immutable writes may have committed; replaying them is safe.
+            result.unconfirmed = events.size;
+          }
+          partitions.push(result);
         }
-        return json({ ok: true });
+        if (partitions.some(p => p.unconfirmed)) return json({ error: '部分日期暂未确认，请重试', partitions }, 503);
+        if (partitions.some(p => p.limited)) return json({ error: '部分日期统计已达到上限', partitions }, 429);
+        return json({ ok: true, partitions });
       }
       if (url.pathname === '/api/analytics/report' && request.method === 'GET') {
         if (!isConfiguredAdminHash(adminHash)) return json({ error: '统计看板尚未配置' }, 503);

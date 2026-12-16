@@ -140,3 +140,65 @@ test('concurrent batches respect legacy daily quota and a full day accepts retri
   assert.equal((await t.collect(visitor,batches[results.findIndex(r=>r.ok)])).status,200);
   assert.equal((await (await t.report(1)).json()).totals.pageviews,200);
 });
+
+test('mixed-day batches never sacrifice a valid day to another partition’s quota, in either order', async () => {
+  for (const reverse of [false, true]) {
+    const t = setup(), visitor = randomUUID(), yesterday = time - 20 * 3600000;
+    const past = () => e('pageview', '/', yesterday);
+    for (let n = 0; n < 10; n++) assert.equal((await t.collect(visitor, Array.from({length: 20}, past))).status, 200);
+    const batch = [past(), e()];
+    if (reverse) batch.reverse();
+    for (const attempt of [batch, [...batch].reverse()]) {
+      const result = await t.collect(visitor, attempt);
+      assert.equal(result.status, 429);
+      const { partitions } = await result.json();
+      assert.deepEqual(partitions, [
+        { date: dayKey(yesterday), accepted: 0, limited: 1, unconfirmed: 0 },
+        { date: dayKey(time), accepted: 1, limited: 0, unconfirmed: 0 },
+      ]);
+      const report = await (await t.report()).json();
+      assert.deepEqual(report.daily.slice(-2).map(d => d.pageviews), [200, 1]);
+      assert.equal(report.totals.visitors, 1);
+    }
+  }
+});
+
+test('one unavailable day returns retryable status and does not undo the other day', async () => {
+  const t = setup(), visitor = randomUUID(), yesterday = time - 20 * 3600000;
+  const list = t.store.list;
+  t.store.list = options => {
+    if (options.prefix.startsWith('quota/' + dayKey(yesterday))) throw Error('unavailable');
+    return list(options);
+  };
+  const batch = [e('pageview', '/', yesterday), e()];
+  const partial = await t.collect(visitor, batch);
+  assert.equal(partial.status, 503);
+  assert.deepEqual((await partial.json()).partitions, [
+    { date: dayKey(yesterday), accepted: 0, limited: 0, unconfirmed: 1 },
+    { date: dayKey(time), accepted: 1, limited: 0, unconfirmed: 0 },
+  ]);
+  t.store.list = list;
+  assert.equal((await t.collect(visitor, batch)).status, 200);
+  assert.equal((await (await t.report()).json()).totals.pageviews, 2);
+});
+
+test('a clock ten seconds fast preserves the event day across a midnight retry', async () => {
+  const t = setup();
+  let stamp = Date.parse('2026-12-10T15:59:55Z');
+  const visitor = randomUUID();
+  const api = makeAnalytics(t.store, { now: () => stamp });
+  const post = events => api(new Request('https://tools.auspex-ai.cn/api/analytics/collect', {
+    method: 'POST', headers: { origin: 'https://tools.auspex-ai.cn' },
+    body: JSON.stringify({ visitor, events }),
+  }));
+  const start = e('speed_start', '/network/', stamp);
+  const ahead = e('pageview', '/', stamp + 10000);
+  const past = e('pageview', '/', stamp - 10000);
+  assert.equal((await post([start, ahead, past])).status, 200);
+  stamp += 12000;
+  assert.equal((await post([ahead, past, start, { ...start, type: 'speed_complete', at: stamp }])).status, 200);
+  const keys = [...t.data.keys()].filter(k => k.startsWith('events/'));
+  assert.equal(keys.length, 4);
+  assert.equal(keys.filter(k => k.includes('2026-12-11')).length, 2);
+  assert.ok(keys.some(k => k.startsWith('events/2026-12-11/') && k.endsWith(ahead.id)));
+});

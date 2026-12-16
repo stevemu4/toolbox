@@ -19,6 +19,19 @@ async function run(browser) {
       return { photos: 3 };
     },
   }, { now: () => time, adminHash: createHash('sha256').update('local').digest('hex') });
+  const keys = new Map();
+  let stamp = Date.parse('2026-12-10T15:59:55.000Z');
+  const midnight = makeAnalytics({
+    async list({ prefix, limit }) {
+      return { blobs: [...keys.keys()].filter(k => k.startsWith(prefix)).slice(0, limit).map(key => ({ key })) };
+    },
+    async get(k) { return JSON.parse(keys.get(k)); },
+    async set(k, value) {
+      if (keys.has(k)) throw Object.assign(Error(), { code: 'PRECONDITION_FAILED' });
+      keys.set(k, value);
+    },
+  }, { now: () => stamp, adminHash: createHash('sha256').update('local').digest('hex') });
+  let activeApi = api;
   const errors = [];
   let response = 200;
   const page = await browser.newPage({ acceptDownloads: true });
@@ -27,9 +40,13 @@ async function run(browser) {
   await page.route('**/*', async route => {
     const req = route.request(), url = new URL(req.url());
     if (url.origin !== origin) return route.abort();
+    if (url.pathname === '/api/analytics/collect') {
+      const res = await activeApi(new Request(url, { method: 'POST', headers: req.headers(), body: req.postData() }));
+      return route.fulfill({ status: res.status, json: await res.json() });
+    }
     if (url.pathname === '/api/analytics/report') {
       if (response !== 200) return route.fulfill({ status: response, json: {} });
-      const res = await api(new Request(url, { headers: req.headers() }));
+      const res = await activeApi(new Request(url, { headers: req.headers() }));
       return route.fulfill({ status: res.status, json: await res.json() });
     }
     const asset = url.pathname.endsWith('/') ? url.pathname + 'index.html' : url.pathname;
@@ -76,7 +93,34 @@ async function run(browser) {
   await $('#login-panel').waitFor();
   assert.ok(await $('#export').isDisabled());
   assert.equal(await $('#daily tr').count(), 0);
+  response = 200;
+  activeApi = midnight;
+  await page.goto(origin + '/privacy/');
+  assert.match(await $('#privacy-content').innerText(), /不会自动清理/);
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.ok(await $('html').evaluate(el => el.scrollWidth <= innerWidth));
+    if (process.env.SHOTS) await page.screenshot({path: process.env.SHOTS + '/privacy-' + width + '.png',fullPage:true});
+  }
+  const fixture = {
+    visitor: '00000000-0000-0000-0000-000000000001',
+    events: [{ type: 'pageview', path: '/', id: '00000000-0000-0000-0000-000000000002', at: stamp + 10000 }],
+  };
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const code = await page.evaluate(async data => (await fetch('/api/analytics/collect', {
+      method: 'POST', body: JSON.stringify(data), headers: { 'Content-Type': 'application/json' },
+    })).status, fixture);
+    assert.equal(code, 200);
+    stamp += 12000;
+  }
+  await page.goto(origin + '/stats/');
+  await $('#password').fill('local');
+  await $('#password').press('Enter');
+  await $('#dashboard').waitFor();
+  assert.equal(await $('#pageviews').innerText(), '1');
+  assert.match(await $('#daily tr').first().innerText(), /2026-12-11/);
   assert.deepEqual(errors, []);
+  console.log('PASS privacy review and midnight replay via browser to the in-memory service');
   console.log('PASS stats: widths, sticky dates, coverage, 429/503 CSV, 30 days, 401');
 }
 

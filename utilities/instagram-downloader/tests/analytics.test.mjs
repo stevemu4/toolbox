@@ -21,3 +21,25 @@ test('network failure retries the exact IDs; error does not escape into download
 test('page exit cancels active work once and sends simple CORS beacon; bfcache adds pageview',async()=>{
  const t=setup();const id=t.api.start('download');t.listeners.pagehide();t.api.finish('download','failed',id);assert.equal(t.beacons.length,1);assert.equal(t.beacons[0].blob.type,'text/plain;charset=utf-8');const p=JSON.parse(await t.beacons[0].blob.text());assert.equal(p.events.filter(e=>e.type==='instagram_download_cancel').length,1);t.listeners.pageshow({persisted:true});await t.flush();assert.deepEqual(JSON.parse(t.calls[0].options.body).events.map(e=>e.type),['pageview']);
 });
+
+test('photo queue and page-exit beacon split at Shanghai midnight', async t => {
+  let now = Date.parse('2026-12-10T15:59:55.000Z');
+  t.mock.method(Date, 'now', () => now);
+  const a = setup();
+  const b = setup();
+  const parse = a.api.start('parse');
+  const download = b.api.start('download');
+  now += 10000;
+  a.api.finish('parse', 'success', parse, 4);
+  b.api.finish('download', 'ready', download, 4);
+  await a.flush();
+  await a.flush();
+  b.listeners.pagehide();
+  const requests = a.calls.map(x => JSON.parse(x.options.body).events);
+  const beacons = await Promise.all(b.beacons.map(async x => JSON.parse(await x.blob.text()).events));
+  for (const batches of [requests, beacons]) {
+    assert.deepEqual(batches.map(x => x.length), [2, 1]);
+    assert.equal(batches[0][1].id, batches[1][0].id);
+    assert.equal(batches[1][0].photos, 4);
+  }
+});

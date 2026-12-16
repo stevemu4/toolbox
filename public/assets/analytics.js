@@ -22,13 +22,22 @@
   function enqueue(item) {
     if (queue.length < MAX_QUEUE) queue.push(item);
   }
+  // A 429 for yesterday must not discard today's events. Use the same Shanghai
+  // day boundary for regular requests, retries and page-exit beacons.
+  function batchSize() {
+    const day = e => Math.floor((e.at + 8 * 3600000) / 86400000);
+    const first = day(queue[0]);
+    let n = 1;
+    while (n < 20 && n < queue.length && day(queue[n]) === first) n++;
+    return n;
+  }
   function schedule() {
     clearTimeout(timer);
     if (!run && !away && queue.length && failures < 4) timer = setTimeout(flush, 1500 * 2 ** failures);
   }
   async function flush() {
     if (run || away || sending || !queue.length) return sending;
-    const batch = queue.splice(0, 20);
+    const batch = queue.splice(0, batchSize());
     const send = async () => {
       const controller = typeof AbortController === 'function' ? new AbortController() : null;
       const timeout = controller ? setTimeout(() => controller.abort(), 3000) : null;
@@ -81,7 +90,7 @@
     clearTimeout(timer);
     if (run) { enqueue(event('speed_cancel', run)); run = undefined; }
     while (queue.length) {
-      const events = queue.slice(0, 20);
+      const events = queue.slice(0, batchSize());
       const payload = new Blob([JSON.stringify({ visitor, events })], { type: 'application/json' });
       if (!navigator.sendBeacon?.('/api/analytics/collect', payload)) break;
       queue.splice(0, events.length);
