@@ -5,14 +5,14 @@
 ## 行为变化
 
 - 首页保留免登录、三个原路径、使用指南及隐私入口。桌面并列三个工具，窄屏显示紧凑图文入口。刻度尺、米白底、深色文字和橙色标记继续使用。三张本地 SVG 仅供装饰，关闭脚本仍可通过普通链接进入工具。
-- 首页未触发照片读取及文章任务。Instagram 链接统一要求 HTTPS，清除末尾标点和跟踪参数，保留主机、凭据、端口和路径校验。规范化函数在 `utilities/instagram-downloader/public/assets/instagram-links.js`，主站由 `npm run sync` 同步。整合时照片入口也应导入该模块，VM 测试需注入同一组导出。
+- 首页未触发照片读取及文章任务。Instagram 链接统一要求 HTTPS，清除末尾标点和跟踪参数，保留主机、凭据、端口和路径校验。规范化函数在 `utilities/instagram-downloader/public/assets/instagram-links.js`，主站由 `npm run sync` 同步。整合后照片入口和 VM 测试使用同一组导出。
 - 首页单链接输入改用固定平台标签和六字占位。公众号识别回执就地说明桌面 Chrome 扩展要求，用户可继续打开或复制规范化地址。剪贴板写入失败会选中原输入，供用户手动复制。后续输入不会被旧复制回执覆盖。
 - 通用表单边框与装饰线分开，浅底焦点采用深橙和系统强制色。未新增第三方依赖、接口或存储。
 
 ## 验证与边界
 
 - 本模块工作树运行 `npm test`，四组 Node 测试分别通过 7、32、32、69 项，另两项备货脚本通过。`npm run build` 和同步检查通过。
-- 独立检查 `home.js` 与 `instagram-links.js`，采用 TypeScript 5.9.3 的 strict、allowJs、checkJs、noEmit、ES2022 和 bundler 解析。基线依赖 `public/wechat/core.js` 有六处类型错误。与微信模块 `c3d721c` 的该文件组合复验通过。
+- 独立检查 `home.js` 与 `instagram-links.js`，采用 TypeScript 5.9.3 的 strict、allowJs、checkJs、noEmit、ES2022 和 bundler 解析。基线依赖 `public/wechat/core.js` 有六处类型错误。与集成后的微信模块 `114f5d4` 的该文件组合复验通过。
 - `e2e/home.spec.cjs` 三项 Chromium 测试通过。使用本地预览服务检查 12 组视口，覆盖 320、360、390、560、640、720、721、768、820、1024、1080、1440 宽度。未发现横向溢出。320 × 568 下空输入区宽 166 CSS px，占位符实测 96 px，第三入口底部约 557 px。另测两类链接回车预填、拒绝 HTTP、剪贴板拒绝后手动复制、强制色焦点，未访问线上业务。
 - 验证使用 Chromium 158.0.8127.0。未验证实体手机、Safari、真实上游和操作系统剪贴板权限。
 

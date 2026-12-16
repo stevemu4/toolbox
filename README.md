@@ -8,6 +8,12 @@
 
 Instagram 下载器在主站同域提供页面和 API，海外 EdgeOne Cloud Functions 直接读取公开帖子，Blob 保存缓存、图片白名单与读取状态。本机运行 `npm run dev` 即可在 `/instagram/` 联调，本地缓存仅保存在内存中。
 
+## 批次与本地验证
+
+从首页「批次工作台」或 /batches/ 建立本机批次。混合链接按照片、文章分别保存。读取后工作台保留选择与必要的核对信息，公众号清单由用户确认后合并到归档草稿。不要把本机批次作为文件备份。单次操作仍可直接用原入口。
+
+完整验证需要 Node 24、npm、unzip 和 Chromium。在仓库根执行 npm ci、npm ci --prefix wechat-source 和 npx playwright install chromium，然后执行 npm run verify。可用 CHROMIUM 指向本机浏览器。预览模式下的手动操作可能访问上游，自动测试使用本机模拟。实施清单、测试范围和回退见 [候选版说明](./docs/implementation/RELEASE.md)。
+
 ## 生产统计鉴权配置
 
 生产环境不会在代码仓库内置默认查看密码哈希（未配置时 `/api/analytics/report` 返回 `503`）。请在 EdgeOne 项目环境变量中配置 `ANALYTICS_ADMIN_HASH`，推荐使用加盐 `scrypt` 哈希：
@@ -18,8 +24,9 @@ node -e "import('./server/analytics.mjs').then(m => console.log(m.hashAdminSecre
 
 ## 开发、同步与发布
 
-静态主站无第三方构建依赖。所有多端共享产物以 `wechat-source/` 与 `public/network/` 为单一事实源：
+静态主站无第三方构建依赖。共享文件按各工具源码生成。
 
+- 照片工具以 `utilities/instagram-downloader/public/` 为准。批次工作台由 `scripts/batches.html` 与照片页的工作区共同生成。修改后执行 `npm run sync`。
 - `npm run sync`：同步 `wechat-source/extension/core.js`、同步 `wechat-source/web/` 到 `public/wechat/`、确定性打包 `public/downloads/wechat-archive-extension-2.5.0.zip`、并从主站源码重新生成离线单文件测速页 `utilities/connection-speed/index.html`。
 - `npm run check:sync`：校验所有共享文件、扩展 ZIP、离线单文件测速页与公共设计 Token 一致，且不存在废弃静态资产。
 - `npm run build`：先执行 `check:sync`，再将 `public/` 复制到 `dist/`。
