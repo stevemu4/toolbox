@@ -23,8 +23,9 @@ function compactArchiveState(snapshot){
   }
   return copy;
 }
-let writes=Promise.resolve();
+let writes=Promise.resolve(),readError;
 const save=async()=>{
+  if(readError)throw readError;
   document.getElementById('state').textContent=active?`${active.id}\n${active.jobs.map(j=>`${j.title||j.url}\n${j.message}`).join('\n\n')}`:'当前没有运行中的任务。可回到网页开始。';
   const snapshot=compactArchiveState(state);
   writes=writes.catch(()=>{}).then(async()=>{
@@ -46,10 +47,12 @@ const save=async()=>{
 };
 const archiveStore=createArchiveStore();
 const archive=createArchiveManager({store:archiveStore,downloads:chrome.downloads,onChange:()=>save(),save:(blob,filename,onStarted)=>createCapture({options:{},isStopping:()=>false,update:save}).saveBlob(blob,filename,onStarted)});
-const ready=(async()=>{
+async function readHistory(){
   try{
     const old=await chrome.storage.local.get('archiveState');
-    state=old.archiveState||state;
+    if(Object.hasOwn(old,'archiveState') && !Array.isArray(old.archiveState?.batches))throw Error('批次索引格式异常');
+    state=old.archiveState??{batches:[]};
+    readError=null;
     for(const b of state.batches)if(['running','stopping'].includes(b.status)){
       b.status='interrupted';b.message='上次采集中断，请重试未完成项目';
       for(const j of b.jobs)if(['running','queued','waiting'].includes(j.status)){j.status='stopped';j.message='采集页关闭或 Chrome 退出，可重试';if(j.interaction){j.interaction.state='interrupted';delete j.interaction.token;}}
@@ -57,9 +60,11 @@ const ready=(async()=>{
     for(const b of state.batches)if(b.archiveMode==='zip'){try{await archive.recover(b);}catch(e){b.message='恢复临时 ZIP 失败：'+e.message;}}
     await save().catch(e=>{document.getElementById('state').textContent='初始化保存状态失败：'+e.message;});
   }catch(e){
-    document.getElementById('state').textContent='读取状态失败：'+e.message;
+    readError=Error('历史读取失败，已暂停写入。请重新检测连接：'+e.message);
+    document.getElementById('state').textContent=readError.message;
   }
-})();
+}
+const ready=readHistory();
 async function runBatch(b){
   let blank,windowId,api;
   try{
@@ -100,6 +105,9 @@ async function runBatch(b){
 async function handle(m){
   await ready;
   if(m.type==='ready')return {ok:true};
+  // Only a successful status refresh may unlock mutations after a read failure.
+  if(readError && m.type==='status')await readHistory();
+  if(readError)throw readError;
   if(m.type==='status')return {ok:true,state,activeId:active?.id||null};
   if(m.type==='downloads'){await chrome.tabs.create({url:'chrome://downloads/'});return {ok:true};}
   const b=state.batches.find(b=>b.id===m.batchId);
