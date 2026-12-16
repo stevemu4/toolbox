@@ -19,7 +19,8 @@ test('2.4.1 archive survives candidate upgrade and simulated Chrome receipt, byt
       createHash('sha256').update(await readFile(zip)).digest('hex'),
       '17b616214f167ea9b7e96b2fd4c7c50434db25f9b4dc26355a2a84212873d64b'
     );
-    execFileSync('unzip',['-q',zip,'-d',dir]);
+    if(process.platform==='darwin')execFileSync('/usr/bin/ditto',['-x','-k',zip,dir]);
+    else execFileSync('unzip',['-q',zip,'-d',dir]);
     const f=pathToFileURL(join(dir,folder)).href+'/';
     const {createArchiveStore}=await import(f+'archive-store.js');
     const {createArchiveManager}=await import(f+'archive.js');
