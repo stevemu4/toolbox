@@ -1,3 +1,4 @@
+import { timedStore, buildReport } from './analytics-report.mjs';
 import { publicOrigin, boundedBody } from './request.mjs';
 export { publicOrigin } from './request.mjs';
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -52,14 +53,15 @@ async function listBounded(store, prefix, maxKeys) {
       consistency: 'strong',
       ...(cursor ? { cursor } : {}),
     });
-    const batch = Array.isArray(page?.blobs) ? page.blobs : [];
+    if (!Array.isArray(page?.blobs)) throw Error('Invalid list response');
+    const batch = page.blobs;
     for (const item of batch) {
       blobs.push(item);
       if (blobs.length >= maxKeys + 1) break;
     }
     const next = page?.cursor || page?.nextCursor || (page?.hasMore ? page?.lastKey : null);
     if (!next || next === cursor || !batch.length) {
-      if (page?.hasMore || page?.truncated) truncated = true;
+      if (next || page?.hasMore || page?.truncated) truncated = true;
       break;
     }
     cursor = next;
@@ -134,7 +136,7 @@ async function authorizeReport(store, secret, adminHash, timestamp) {
   return 429;
 }
 
-export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
+export function makeAnalytics(store, { adminHash, now = Date.now, reportBudgetMs = 12000 } = {}) {
   return async request => {
     const url = new URL(request.url);
     const expected = publicOrigin(request), origin = request.headers.get('origin');
@@ -168,53 +170,15 @@ export function makeAnalytics(store, { adminHash, now = Date.now } = {}) {
         const timestamp = now();
         const token = request.headers.get('authorization') || '';
         const secret = token.startsWith('Bearer ') ? token.slice(7) : '';
-        const status = await authorizeReport(store, secret, adminHash, timestamp);
+        const bounded = timedStore(store, reportBudgetMs);
+        const status = await authorizeReport(bounded, secret, adminHash, timestamp);
         if (status === 429) return json({ error: '尝试次数过多，请稍后再试' }, 429);
         if (status === 401) return json({ error: '查看密码不正确' }, 401);
         const days = Number(url.searchParams.get('days') || '7');
         if (![1, 7, 30].includes(days)) return json({ error: '时间范围无效' }, 400);
         const daily = Array.from({ length: days }, (_, i) => ({ date: dayKey(timestamp - (days - 1 - i) * DAY), visitors: new Set(), pageviews: 0, starts: 0, completed: 0, failed: 0, cancelled: 0, instagram: emptyInstagram() }));
-        const photoReads = [];
-        const unique = new Set(), pages = new Map(); let partial = false;
-        // Cap report work; an explicit partial flag prevents a large site appearing to have exact totals.
-        for (let i = 0; i < daily.length; i += 4) {
-          await Promise.all(daily.slice(i, i + 4).map(async row => {
-            const { blobs, truncated } = await listBounded(store, `events/${row.date}/`, 10000);
-            if (truncated) partial = true;
-            for (const { key } of blobs) {
-              const [, , visitor, type, page] = key.split('/');
-              if (!types.has(type) || !names[page]) continue;
-              if (type === 'pageview') {
-                row.pageviews++; row.visitors.add(visitor); unique.add(visitor);
-                const item = pages.get(page) || { path: names[page], pageviews: 0, visitors: new Set() };
-                item.pageviews++; item.visitors.add(visitor); pages.set(page, item);
-              } else if (Object.hasOwn(instagramMetrics, type)) {
-                row.instagram[instagramMetrics[type]]++;
-                if (countType(type)) photoReads.push({ key, row, type });
-              } else row[{ speed_start: 'starts', speed_complete: 'completed', speed_failed: 'failed', speed_cancel: 'cancelled' }[type]]++;
-            }
-          }));
-        }
-        // Bound per-report work and keep concurrent Blob reads small.
-        if (photoReads.length > 1000) partial = true;
-        const reads = photoReads.slice(0, 1000); let next = 0;
-        await Promise.all(Array.from({ length: Math.min(8, reads.length) }, async () => {
-          while (next < reads.length) {
-            const { key, row, type } = reads[next++];
-            try {
-              const value = await store.get(key, { type: 'json', consistency: 'strong' });
-              const maxPhotos = type === 'instagram_parse_success' ? 100 : 1000;
-              if (!Number.isInteger(value?.photos) || value.photos < 0 || value.photos > maxPhotos) { partial = true; continue; }
-              row.instagram[type === 'instagram_parse_success' ? 'photosFound' : 'photosReady'] += value.photos;
-            } catch { partial = true; }
-          }
-        }));
-        const rows = daily.map(r => ({ ...r, visitors: r.visitors.size }));
-        const instagram = emptyInstagram();
-        for (const row of rows) for (const name of Object.keys(instagram)) instagram[name] += row.instagram[name];
-        const totals = { visitors: unique.size, pageviews: 0, starts: 0, completed: 0, failed: 0, cancelled: 0 };
-        for (const r of rows) for (const key of ['pageviews', 'starts', 'completed', 'failed', 'cancelled']) totals[key] += r[key];
-        return json({ days, timezone: 'Asia/Shanghai', generatedAt: new Date(timestamp).toISOString(), totals, instagram, daily: rows, pages: [...pages.values()].map(p => ({ ...p, visitors: p.visitors.size })).sort((a, b) => b.pageviews - a.pageviews), partial });
+        const data = await buildReport(bounded, { daily, instagram: emptyInstagram(), names, instagramMetrics, listBounded });
+        return json({ days, timezone: 'Asia/Shanghai', generatedAt: new Date(timestamp).toISOString(), ...data });
       }
       return json({ error: '接口不存在或方法不支持' }, 404);
     } catch { return json({ error: '统计暂不可用，请稍后重试' }, 503); }

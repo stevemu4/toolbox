@@ -12,3 +12,17 @@
   .stats-main { padding-top: 24px; }
   .stats-main h1, .reading h1 { margin-top: 0; }
 }
+
+/* Date and page stay visible when the numeric columns scroll. */
+.stats-main table { border-collapse: separate; border-spacing: 0; }
+.stats-main :is(th, td):first-child {
+  position: sticky;
+  left: 0;
+  background: var(--surface);
+  box-shadow: 1px 0 var(--line);
+  z-index: 1;
+}
+.stats-main tbody tr:hover td:first-child { background: var(--paper); }
+.stats-main .metrics strong { overflow-wrap: anywhere; }
+#updated { font-size: 13px; margin: 10px 0; }
+#coverage { color: var(--ink-2); margin: 6px 0; font-size: 14px; }
