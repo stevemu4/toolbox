@@ -57,3 +57,28 @@ test('unclaimed ZIPs never evict any of the 30 most recent archived records', as
   history[2] = {id: 102, jobs: []};
   assert.deepEqual(retainBatchHistory([...pending, ...history]), [...pending, ...history.slice(0, 30)]);
 });
+
+test('incomplete latest receipts cannot be replaced by a report-only success',async()=>{
+ const b={id:'missing',folder:'test',jobs:[{status:'done',folder:'now',files:[
+  {filename:'before/photo.png',bytes:3},{filename:'now/photo.png',bytes:3},{filename:'now/text.txt',bytes:2}
+ ]}]};
+ const store=createArchiveStore('missing-'+crypto.randomUUID());
+ const manager=createArchiveManager({store});
+ await manager.stage(b.id,new Blob(['{}']),'report.json');
+ await assert.rejects(manager.build(b),/暂存不完整/);
+ assert.equal(b.jobs[0].status,'failed');
+ assert.equal(b.package.status,'needs-build');
+ assert.equal(await store.getPackage(b.id),undefined);
+ await manager.build(b);
+ assert.equal(b.package.status,'report-only');
+ await manager.recover(b);
+ assert.equal(b.package.status,'report-only');
+ await manager.stage(b.id,new Blob(['12']),'now/text.txt');
+ await manager.stage(b.id,new Blob(['1']),'now/photo.png');
+ b.jobs[0].status='done';
+ await assert.rejects(manager.build(b),/暂存不完整/);
+ await manager.stage(b.id,new Blob(['123']),'now/photo.png');
+ b.jobs[0].status='warning';
+ await manager.build(b);
+ assert.equal(b.package.status,'ready');
+});

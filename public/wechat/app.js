@@ -78,7 +78,7 @@ function updateControls() {
     activeId ? '已有批次正在运行，结束后可开始下一批。' : '采集期间请保持 Chrome 与推文采集运行页打开。';
   byId('downloads').disabled = !connected || busy;
   byId('view-active').hidden = !activeId || activeId === selected;
-  byId('stop').hidden = !batch || activeId !== selected;
+  byId('stop').hidden = !batch || activeId !== selected || !['running','stopping'].includes(batch.status);
   byId('stop').disabled = !connected || busy || batch?.status === 'stopping';
   const canRetry = batch?.archiveMode === 'zip' && batch.jobs.some(needsRetry) &&
     !['downloaded','downloading','cleanup-pending'].includes(batch.package?.status);
@@ -95,6 +95,7 @@ function archiveView(batch) {
   const labels = {
     collecting: '正在收集本批内容', building: '正在打包 ZIP…', ready: 'ZIP 已就绪',
     downloading: '正在下载 ZIP…', downloaded: 'ZIP 已下载', 'cleanup-pending': 'ZIP 已下载，等待清理暂存文件',
+    'report-only': '仅有任务报告，暂无文章可下载',
     'needs-build': '暂存文件等待打包'
   };
   box.append(node('strong', labels[pkg.status] || '正在准备 ZIP'));
@@ -106,10 +107,41 @@ function archiveView(batch) {
   function button(label, type, extra = {}) {
     const btn = node('button', label, type === 'show' ? 'secondary' : 'primary');
     btn.disabled = (legacy && type === 'buildZip') || busy || connection !== 'connected' || (type !== 'show' && activeId === batch.id);
-    btn.onclick = () => act(type, {batchId: batch.id, ...extra});
+    btn.onclick = () => {
+      if (type === 'downloadZip' && needsCheck.length &&
+          !window.confirm('尚有 ' + needsCheck.length + ' 篇未完成或需核对。下载完成后会清理临时文件，无法再在本批重试。继续下载？')) return;
+      act(type, {batchId: batch.id, ...extra});
+    };
     box.append(btn);
   }
-  if (pkg.status === 'ready') button('下载本批 ZIP', 'downloadZip');
+  const needsCheck = batch.jobs.filter(job => ['failed','stopped','warning'].includes(job.status));
+  const pending = batch.jobs.filter(job => ['failed','stopped'].includes(job.status));
+  if (needsCheck.length && pkg.status === 'ready') {
+    box.append(node('p', '下载完成后将清理临时文件，无法再在本批重试。请先补齐或保留链接。', 'warn'));
+  }
+  if (pkg.status === 'ready') button(needsCheck.length ? '下载现有 ZIP' : '下载本批 ZIP', 'downloadZip');
+  if (pending.length) {
+    const links = node('button','将未完成的 ' + pending.length + ' 篇加入草稿','secondary');
+    links.onclick = () => {
+      const extra = pending.map(job=>job.url).filter(url=>!draft.links.includes(url));
+      draftInput.value = [draftInput.value.trimEnd(),...extra].filter(Boolean).join('\n');
+      updateDraft();
+      draftInput.focus();
+    };
+    box.append(links);
+  }
+  if (pkg.status === 'report-only' || pkg.status === 'needs-build') {
+    const report = node('button','保存诊断报告（含链接）','secondary');
+    report.onclick = () => {
+      const url = URL.createObjectURL(new Blob([JSON.stringify(batch,null,2)],{type:'application/json'}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = '存档诊断-' + batch.id + '.json';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(url),60000);
+    };
+    box.append(report);
+  }
   if (pkg.status === 'needs-build') button('重新打包 ZIP', 'buildZip');
   if (pkg.receipt) button('在文件夹中显示 ZIP', 'show', {downloadId: pkg.receipt.id});
   if (pkg.error) box.append(node('p', pkg.error, 'warn'));

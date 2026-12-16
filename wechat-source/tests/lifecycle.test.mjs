@@ -154,3 +154,22 @@ test('real broker + runner lifecycle with simulated Chrome APIs',async t=>{
   assert.equal(store.archiveState.batches[0].status,'interrupted');assert.equal(store.archiveState.batches[0].jobs[0].status,'stopped');
  });
 });
+
+test('stop is rejected after capture even if ZIP serialization is still running',async()=>{
+ const original=Blob.prototype.arrayBuffer;
+ let entered=false,unlock;
+ const block=new Promise(resolve=>unlock=resolve);
+ Blob.prototype.arrayBuffer=async function(){
+   if(this.type==='application/json'){entered=true;await block;}
+   return original.call(this);
+ };
+ try{
+   const a=await req('start',{requestId:'building-123456789',text:'https://mp.weixin.qq.com/s/building'});
+   assert(a.ok);
+   for(let i=0;i<500&&!entered;i++)await new Promise(setImmediate);
+   assert(entered);
+   assert.equal((await req('stop',{batchId:a.batchId})).ok,false);
+   unlock();
+   const s=await settled();assert.equal(s.state.batches[0].status,'complete');
+ } finally {unlock();Blob.prototype.arrayBuffer=original;}
+});

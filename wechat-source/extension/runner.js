@@ -65,6 +65,15 @@ async function readHistory(){
   }
 }
 const ready=readHistory();
+async function buildArchive(b){
+  await archive.build(b,async()=>{
+    const report={...b,package:undefined};
+    const receipt=await archive.stage(b.id,new Blob([JSON.stringify(report,null,2)],{type:'application/json'}),`${b.folder}/任务结果_${b.requests.length}.json`);
+    b.reports=(b.reports||[]).filter(file=>file.filename!==receipt.filename);
+    b.reports.push(receipt);
+  });
+  b.message=b.package.status==='ready'?'ZIP 已准备好，请点击下载；下载完成后自动清理临时内容':b.package.error;
+}
 async function runBatch(b){
   let blank,windowId,api;
   try{
@@ -94,9 +103,7 @@ async function runBatch(b){
     // Include the audit report in the ZIP; no per-file browser downloads.
     stopping=false;
     try{
-      const receipt=await archive.stage(b.id,new Blob([JSON.stringify(b,null,2)],{type:'application/json'}),`${b.folder}/任务结果_${b.requests.length}.json`);
-      b.reports||=[];b.reports.push(receipt);
-      await archive.build(b);b.message='ZIP 已准备好，请点击下载；下载完成后自动清理临时内容';
+      await buildArchive(b);
     }catch(e){b.package={status:'needs-build',error:e.message};b.message='打包未完成，临时内容已保留：'+e.message;}
     if(blank)await chrome.tabs.remove(blank).catch(()=>{});
     active=null;await save();
@@ -125,7 +132,7 @@ async function handle(m){
     if(!b||b.archiveMode!=='zip')throw Error('此批次没有临时 ZIP，请重新开始采集');
     if(active?.id===b.id)throw Error('请等待此批次采集结束');
     if(m.type==='downloadZip')await archive.download(b);
-    else {if(['downloaded','cleanup-pending'].includes(b.package?.status))throw Error('临时内容已清理，请重新采集');await archive.stage(b.id,new Blob([JSON.stringify(b,null,2)],{type:'application/json'}),`${b.folder}/任务结果_${b.requests.length}.json`);await archive.build(b);}
+    else {if(['downloaded','cleanup-pending'].includes(b.package?.status))throw Error('临时内容已清理，请重新采集');await buildArchive(b);}
     return {ok:true};
   }
   if(m.type==='show'){
@@ -137,6 +144,7 @@ async function handle(m){
   }
   if(m.type==='stop'){
     if(active?.id!==m.batchId)throw Error('这个批次没有运行');
+    if(active.status!=='running')throw Error('采集已结束或正在停止，无法再次停止');
     stopping=true;active.status='stopping';active.message='正在停止，等待当前操作释放';gate.cancel(Error('任务已停止'));await save();return {ok:true};
   }
   if(!['start','retry'].includes(m.type))throw Error('未知操作');

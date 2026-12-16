@@ -8,6 +8,28 @@ export function retainBatchHistory(batches) {
   });
 }
 
+// Only the latest successful attempt is required. Earlier attempts remain in the ZIP
+// when available but missing remnants must not prevent a successful recapture.
+export function checkStaged(batch, entries) {
+  const files = new Map(entries.filter(entry => entry.batchId === batch.id)
+    .map(entry => [entry.filename, entry.blob?.size]));
+  const missing = [];
+  for (const [index, job] of (batch.jobs ?? []).entries()) {
+    if (!['done','warning'].includes(job.status)) continue;
+    const receipts = (job.files ?? []).filter(file => !job.folder ||
+      file.filename?.startsWith(job.folder + '/'));
+    const absent = receipts.filter(file => !file.bytes || files.get(file.filename) !== file.bytes);
+    const complete = ['.png','.txt'].every(ext => receipts.some(file => file.filename?.endsWith(ext)));
+    if (!absent.length && complete) continue;
+    job.status = 'failed';
+    job.failureCode = 'missing-staged-file';
+    const names = absent.map(file => file.filename?.split('/').pop()).join('、');
+    job.message = '暂存不完整，请补采本篇' + (names ? '：' + names : '（缺截图或正文回执）');
+    missing.push(index + 1);
+  }
+  if (missing.length) throw Error('第 ' + missing.join('、') + ' 篇暂存不完整，请补采或重新打包其余内容。');
+}
+
 // Successful browser download completion is the only signal that permits automatic deletion.
 export function createArchiveManager({store,downloads,save,onChange=async()=>{}}){
  const running=new Map();
@@ -26,11 +48,23 @@ export function createArchiveManager({store,downloads,save,onChange=async()=>{}}
  }
  return {
   stage:(batchId,blob,filename)=>store.putFile(batchId,filename,blob),
-  async build(b){
+  async build(b,writeReport){
    if(running.has(b.id))throw Error('ZIP 正在下载，请等待完成');
    b.package={status:'building'};await onChange(b);
    try{
-   const entries=await store.files(b.id);if(!entries.length)throw Error('没有可打包文件，请重新采集');
+   let entries=await store.files(b.id);
+   checkStaged(b,entries);
+   if(writeReport){
+     await writeReport();
+     entries=await store.files(b.id);
+     checkStaged(b,entries);
+   }
+   if(!entries.length)throw Error('没有可打包文件，请重新采集');
+   if (!entries.some(entry=>!entry.filename.endsWith('.json'))) {
+     b.package={status:'report-only',error:'没有生成文章文件，仅保留任务报告。请重试未完成文章。'};
+     await onChange(b);
+     return;
+   }
    const blob=await makeZip(entries),p={batchId:b.id,blob,filename:b.folder.split('/').pop()+'.zip',count:entries.length,status:'ready'};
    await store.putPackage(p);b.package=summary(p);await onChange(b);
    }catch(e){b.package={status:'needs-build',error:e.message};await onChange(b);throw e;}
@@ -39,6 +73,7 @@ export function createArchiveManager({store,downloads,save,onChange=async()=>{}}
   async download(b){
    if(running.has(b.id))return;
    if(['downloaded','cleanup-pending'].includes(b.package?.status))throw Error('ZIP 已下载，临时内容已清理或正在清理；请查看本机下载文件');
+   if(b.package?.status!=='ready')throw Error('请先确认暂存文件并重新打包');
    const p=await store.getPackage(b.id);if(!p)throw Error('临时 ZIP 不存在，请重新生成或采集');
    p.status='downloading';p.error=null;await store.putPackage(p);b.package=summary(p);await onChange(b);
    void track(b,p,async()=>{
@@ -53,6 +88,8 @@ export function createArchiveManager({store,downloads,save,onChange=async()=>{}}
      // A persisted receipt means the completed download was verified before cleanup began.
      if(b.package.receipt?.state==='complete'){await store.clearBatch(b.id);b.package.status='downloaded';b.package.error=null;await onChange(b);}return;
    }
+   if(!p && b.package?.status==='report-only')return;
+   if(p && b.package?.status==='needs-build' && p.status!=='downloading')return;
    if(!p){if(b.archiveMode==='zip'&&!['running','stopping'].includes(b.status)){b.package={status:'needs-build'};await onChange(b);}return;}
    if(p.status==='downloading'&&p.downloadId!==undefined){
      const [item]=await downloads.search({id:p.downloadId});
