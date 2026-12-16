@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 176">
+  <defs>
+    <filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="1" dy="3" stdDeviation="3" flood-color="#534326" flood-opacity=".24"/>
+    </filter>
+  </defs>
+  <path fill="#fcfbf2" transform="rotate(11 147 89)" filter="url(#lift)" d="M102 24h105v133H102Z"/>
+  <g transform="rotate(-8 135 89)">
+    <path fill="#fff" filter="url(#lift)" d="M73 16h112v139H73Z"/>
+    <path stroke="#262626" stroke-width="5" d="M84 33h78"/>
+    <path fill="#e7ae6f" d="M84 55h90v53H84Z"/>
+    <circle fill="#fff1d2" cx="115" cy="74" r="13"/>
+    <path fill="#b76338" d="M84 71q28 4 41 16l49-22v43H84Z"/>
+    <path fill="#864226" d="M84 91l17-5 12 5 61-16v33H84Z"/>
+    <path fill="#342e29" d="M84 82l20 9 26 6 44-9v20H84Z"/>
+    <path stroke="#bfbeb5" stroke-width="2.3" d="M84 45h34m-34 74h90m-90 7h90m-90 7h90m-90 7h44"/>
+    <path fill="#fb5005" d="M169 15h13v47l-6.5-6-6.5 6Z"/>
+  </g>
+</svg>

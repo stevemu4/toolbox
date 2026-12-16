@@ -7,9 +7,9 @@
   <title>轻工具 · 日常工具台</title>
   <meta name="description" content="测量网络连接、下载 Instagram 照片、将公众号文章存档到本机。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=4">
+  <link rel="stylesheet" href="/assets/site.css?v=5">
   <script defer src="/assets/analytics.js?v=4"></script>
-  <script type="module" src="/assets/home.js?v=4"></script>
+  <script type="module" src="/assets/home.js?v=5"></script>
 </head>
 <body>
 <a class="skip" href="#tools">跳至工具目录</a>
@@ -20,52 +20,55 @@
 <div class="ruler" aria-hidden="true"></div>
 <main class="home">
   <section class="hero" aria-labelledby="headline">
-    <div class="hero-copy">
-      <h1 id="headline" class="rise d1">日常小事，<wbr><em>顺手</em>解决。</h1>
-      <p class="rise d2">测网络、存照片、归档文章。</p>
-    </div>
-    <form class="handoff rise d3" id="link-form" hidden>
-      <label for="quick-link">通过链接打开</label>
+    <h1 id="headline" class="rise d1">测速、存图、归档<span>。</span></h1>
+    <form class="handoff rise d2" id="link-form" hidden>
+      <label for="quick-link">公众号或 Instagram 链接</label>
       <div class="input-group">
-        <input type="text" inputmode="url" id="quick-link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192" placeholder="粘贴文章或 Instagram 链接" aria-describedby="link-message">
-        <button type="submit">打开 <span aria-hidden="true">→</span></button>
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
+          <path d="M10 14 14 10m-3-3 3-3a4.25 4.25 0 0 1 6 6l-3 3m-4 4-3 3a4.25 4.25 0 0 1-6-6l3-3"/>
+        </svg>
+        <input type="text" inputmode="url" id="quick-link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="8192" placeholder="粘贴一条链接" aria-describedby="link-message">
+        <button type="submit">打开</button>
       </div>
-      <span id="link-message" role="status"></span>
+      <div class="link-result">
+        <span id="link-message" role="status"></span>
+        <button type="button" id="copy-link" hidden>复制链接</button>
+      </div>
     </form>
   </section>
 
   <section class="directory" id="tools" aria-labelledby="tools-heading">
-    <div class="section-head"><h2 id="tools-heading">工具目录</h2></div>
+    <h2 id="tools-heading" class="visually-hidden">工具目录</h2>
     <div class="cards">
       <a class="tool-card network" href="/network/">
-        <span class="tool-index" aria-hidden="true">01</span>
-        <div><h3>网络测速</h3></div>
-        <div>
-          <p>测下载、上传和延迟，对比两次结果。</p>
-          <div class="tags"><span class="on">手机</span><span class="on">电脑</span><span>记录存本机</span></div>
+        <div class="tool-art" aria-hidden="true">
+          <img src="/assets/tools/speed.svg" alt="" width="280" height="176">
         </div>
-        <span class="tool-art" aria-hidden="true"><svg viewBox="0 0 168 92"><path class="dash" d="M0 20H168M0 50H168M0 80H168"/><path d="M0 70 L24 62 L40 66 L58 40 L76 48 L96 22 L114 34 L134 14 L152 26 L168 18"/><path class="hot trace" d="M0 70 L24 62 L40 66 L58 40 L76 48 L96 22 L114 34 L134 14 L152 26 L168 18"/><circle class="fill-hot" cx="134" cy="14" r="4"/></svg></span>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+        <div class="tool-info">
+          <h3>网络测速</h3>
+          <p>测下载、上传和延迟，<span>对比两次结果。</span></p>
+          <div class="tool-meta"><span class="go">开始测速</span><span>记录存本机</span></div>
+        </div>
       </a>
-      <a class="tool-card photo" href="/instagram/">
-        <span class="tool-index" aria-hidden="true">02</span>
-        <div><h3>Instagram 照片下载</h3></div>
-        <div>
-          <p>从公开帖子选图，单张下载或打包 ZIP。</p>
-          <div class="tags"><span class="on">手机</span><span class="on">电脑</span><span>公开帖子</span></div>
+      <a class="tool-card instagram" href="/instagram/">
+        <div class="tool-art" aria-hidden="true">
+          <img src="/assets/tools/prints.svg" alt="" width="280" height="176">
         </div>
-        <span class="tool-art" aria-hidden="true"><svg viewBox="0 0 168 92"><rect class="tile" x="40" y="18" width="56" height="64" rx="4"/><rect class="tile" x="52" y="12" width="56" height="64" rx="4"/><g class="tile"><rect x="64" y="6" width="56" height="64" rx="4" fill="var(--surface)"/><circle class="fill-hot" cx="80" cy="24" r="5"/><path d="M70 60 86 44l10 9 8-7 12 12"/></g></svg></span>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+        <div class="tool-info">
+          <h3>Instagram 照片</h3>
+          <p>从公开帖子选图，<span>单张保存或打包 ZIP。</span></p>
+          <div class="tool-meta"><span class="go">挑选照片</span><span>最多 10 帖</span></div>
+        </div>
       </a>
-      <a class="tool-card archive" href="/wechat/">
-        <span class="tool-index" aria-hidden="true">03</span>
-        <div><h3>公众号推文存档</h3></div>
-        <div>
-          <p>用电脑 Chrome 扩展保存长图和正文。</p>
-          <div class="tags"><span class="on">电脑 Chrome</span><span>需装扩展</span><span>批量 100 篇</span></div>
+      <a class="tool-card wechat" href="/wechat/">
+        <div class="tool-art" aria-hidden="true">
+          <img src="/assets/tools/article.svg" alt="" width="280" height="176">
         </div>
-        <span class="tool-art" aria-hidden="true"><svg viewBox="0 0 168 92"><path d="M52 8h44l14 14v62H52z"/><path d="M96 8v14h14"/><path class="dash" d="M62 34h38M62 44h38M62 54h26"/><path class="hot" d="M62 68h20"/><rect class="fill-hot" x="118" y="58" width="26" height="26" rx="4"/><path d="M126 71h10m-5-5v10" stroke="var(--surface)"/></svg></span>
-        <span class="go" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M4 10h12m-5-5 5 5-5 5"/></svg></span>
+        <div class="tool-info">
+          <h3>公众号归档</h3>
+          <p>用电脑 Chrome 扩展<span>保存长图和正文。</span></p>
+          <div class="tool-meta"><span class="go">归档文章</span><span>最多 100 篇</span></div>
+        </div>
       </a>
     </div>
   </section>

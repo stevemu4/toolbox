@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 176">
+  <defs>
+    <filter id="lift" x="-25%" y="-25%" width="150%" height="160%">
+      <feDropShadow dx="1" dy="4" stdDeviation="3" flood-color="#283941" flood-opacity=".28"/>
+    </filter>
+  </defs>
+  <g transform="translate(22 46)rotate(-13)" filter="url(#lift)">
+    <path fill="#fffdf5" d="M0 0h150v107H0Z"/>
+    <path fill="#eeaf73" d="M6 6h138v85H6Z"/>
+    <circle fill="#fff2b7" cx="30" cy="34" r="17"/>
+    <path fill="#bf6026" d="M6 33l20 9 7-3 40 14 29-19 42 13v44H6Z"/>
+    <path fill="#7e3a23" d="M6 36l25 21 41 16 26-21 46 16v23H6Z"/>
+    <path fill="#422e2a" d="M6 54l29 23 30 3 39-2 40-7v20H6Z"/>
+  </g>
+  <g transform="translate(88 25)rotate(9)" filter="url(#lift)">
+    <path fill="white" d="M0 0h169v115H0Z"/>
+    <path fill="#a8c6ce" d="M6 6h157v91H6Z"/>
+    <path fill="#e1e6de" d="M11 27h52l-14-4-4-4-15-1-5 5ZM102 15h49l-12-3-7-3-12 3Z"/>
+    <path fill="#758e98" d="M6 42l28-15 17 10 21-16 9 5 8-8 9 6 6-1 35 26 24-19v67H6Z"/>
+    <path fill="#fcfcf5" d="M36 29l13 7 9-5 14-10 9 5 8-8 9 6 6-1 21 16-18-9 5 6-13-7-8 7 4-9-5-3-15 14 5-9-6-4-13 12 2-5-14 8Z"/>
+    <path fill="#41636b" d="M6 33l32 11 14 10 17 2 14 4 33-14 22-4 25-18v73H6Z"/>
+    <path fill="#82adae" d="M6 58h157v39H6Z"/>
+    <path fill="#aec8bd" d="M46 59h72l-28 9 8 2-20 1 19 2-40 1 17-3-18-4 7-1Z"/>
+    <path fill="#2a4847" d="M6 40l14 9 10 7 19 4 7 2H6ZM163 35l-23 13-13 5-32 6h68ZM6 97V70l40 6 16 8 32 13Z"/>
+    <g stroke="#e1ecdc" stroke-linecap="round"><path d="M92 80h33m-23 4h27m-12-19h24M32 68h16m19 5h14"/></g>
+    <path fill="#ec5318" d="M99 77l21-3-3 5-15 1Z"/>
+  </g>
+</svg>

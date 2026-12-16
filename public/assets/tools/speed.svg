@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 280 176">
+  <g fill="none" stroke="#262724">
+    <path d="M20 150a120 120 0 0 1 240 0"/>
+    <path d="M28 150a112 112 0 0 1 224 0" pathLength="300" stroke-width="8" stroke-dasharray="1 4"/>
+    <path d="M37 150a103 103 0 0 1 206 0" pathLength="300" stroke-width="17" stroke-dasharray="2.5 22.5"/>
+    <g stroke="#ed4c07">
+      <path d="M28 150a112 112 0 0 1 224 0" pathLength="300" stroke-width="9" stroke-dasharray="1 4" mask="url(#end)"/>
+      <path d="M37 150a103 103 0 0 1 206 0" pathLength="300" stroke-width="18" stroke-dasharray="2.5 22.5" mask="url(#end)"/>
+    </g>
+  </g>
+  <mask id="end"><path d="M140 150L254 50H280V175H140Z" fill="white"/></mask>
+  <g transform="rotate(39 140 150)" fill="#f34c02">
+    <path d="M135 150l5-110 5 110Z"/>
+    <circle cx="140" cy="150" r="10"/>
+    <circle cx="140" cy="150" r="4" fill="#262724"/>
+  </g>
+  <text x="129" y="115" text-anchor="middle" fill="#504e47" font-size="15" font-family="monospace">Mbps</text>
+</svg>
