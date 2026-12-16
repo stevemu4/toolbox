@@ -18,13 +18,17 @@ status() {
   listeners
 }
 
+if [[ ${1:-check} == verify ]]; then
+  exec node "$bundle_dir/verify.mjs"
+fi
+
 if [[ ${1:-check} == check ]]; then
   status
   exit 0
 fi
 
 if [[ $1 != apply || $EUID != 0 ]]; then
-  printf 'Usage: bash install.sh check | sudo bash install.sh apply [absolute-node-path]\n' >&2
+  printf 'Usage: bash install.sh verify | bash install.sh check | sudo bash install.sh apply [absolute-node-path]\n' >&2
   exit 2
 fi
 
@@ -44,8 +48,7 @@ if [[ ! $node_path =~ ^/[[:alnum:]_./+-]+$ || ! -x $node_path || $node_path == /
   exit 2
 fi
 "$node_path" -e 'const [major, minor] = process.versions.node.split(".").map(Number); if (major < 20 || (major === 20 && minor < 19)) process.exit(1);'
-test -f "$bundle_dir/app/launch.mjs"
-test -d "$bundle_dir/app/node_modules/.pnpm"
+expected=$("$node_path" "$bundle_dir/verify.mjs")
 
 created_dir=false
 created_unit=false
@@ -95,7 +98,7 @@ systemctl enable --now "$unit"
 
 healthy=false
 for attempt in {1..12}; do
-  if systemctl is-active --quiet "$unit" && curl -fsS --max-time 2 "http://127.0.0.1:$port/" >/dev/null; then
+  if systemctl is-active --quiet "$unit" && current=$(curl -fsS --max-time 2 "http://127.0.0.1:$port/healthz") && [[ "$current" == "$expected" ]]; then
     healthy=true
     break
   fi

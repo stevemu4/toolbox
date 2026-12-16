@@ -137,44 +137,34 @@ docker run --restart always -p 6688:6688 -d imsyy/dailyhot-api:latest
 
 最直接的方式，您可以按照以下步骤将 `DailyHotApi` 部署在您的电脑、服务器或者其他任何地方
 
-#### 安装
+#### 在本仓库中构建
+
+从 `utilities/dailyhot/` 执行。公司包在 Linux 上用 Node.js 22.13+ 和 pnpm 10.34.10 构建，打包机与运行机的系统、架构和 Node.js 版本应匹配。使用项目锁文件。
 
 ```bash
-git clone https://github.com/imsyy/DailyHotApi.git
-cd DailyHotApi
+pnpm install --frozen-lockfile
+pnpm test
 ```
 
-然后再执行安装依赖
+`pnpm test` 包含 TypeScript 编译、接口回归和镜像对照。修改源文件后，将对应的 `dist/*.js` 与 `dist/*.d.ts` 按原目录更新至 `company/dist/` 再复测。本地调试用 `pnpm dev`。编译后 `pnpm start` 直接运行 Node 进程，按环境变量区分开发和生产。
+
+### 公司离线包
+
+本仓库提供 systemd 安装脚本与 PM2 独立维护脚本，实际使用路径须按运行环境确认。两者默认使用同一端口，不可并行安装。源代码里的 company 目录用于维护镜像。安装时使用以下步骤的输出目录。
 
 ```bash
-npm install
+pnpm run company:pack /tmp/dailyhot-release
+bash /tmp/dailyhot-release/install.sh verify
 ```
 
-复制 `/.env.example` 文件并重命名为 `/.env` 并修改配置
+- 打包目标必须是项目目录外未占用的新目录。预先安装的 pnpm 要能从缓存或仓库解析冻结的生产依赖。打包会重新验证源码及镜像。产出包含 install.sh、verify.mjs、SHA256.json、app/。app 下有 launch.mjs、dist、public、锁文件与仅生产依赖的 node_modules。
+- 完整传输目录，保留相对符号链接。SHA256.json 保存包版本、运行时代码指纹、文件哈希和链接目标，供传输完整性检查。来源可信性需由传输渠道保证。勿以 root 身份执行来源未知的文件。
+- 在目标环境先运行 `bash install.sh verify`，无需 root 或网络。目录不完整、依赖缺失、链接指向外部、文件校验失败时不应安装。系统环境检查和实际安装改动需另外授权。新建 systemd 服务仍要求目录、单元名和端口均未占用。启动异常时撤销本次新建内容。
+- `GET /healthz` 返回运行进程启动时的版本和编译 JS 指纹，不请求上游。响应须与 verify 输出一致。仅表示对应程序已响应，不表示 Redis 或所有外部热点来源都可用。
 
-#### 开发
+### PM2 独立维护
 
-```bash
-npm run dev
-```
-
-成功启动后程序会在控制台输出可访问的地址
-
-#### 编译运行
-
-```bash
-npm run build
-npm run start
-```
-
-### pm2 部署
-
-```bash
-npm i pm2 -g
-sh ./deploy.sh
-```
-
-成功启动后程序会在控制台输出可访问的地址
+`bash deploy.sh` 会拉取并更新当前检出，仅供已授权发布且已确认目标分支时使用。需使用 Bash、Git、pnpm 10、PM2 和 curl。从干净工作区执行。脚本要求快进拉取、冻结依赖和通过全量子项目测试。PM2 按 production 配置启动，随后检查本机 6688 端口返回的版本标识。校验不符会报错退出，需核对 PM2 进程并恢复发布前保存的上一套完整构建和依赖。未做自动分支切换或强制覆盖。
 
 ### Vercel 部署
 

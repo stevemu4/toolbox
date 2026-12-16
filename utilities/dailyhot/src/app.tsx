@@ -11,8 +11,14 @@ import robotstxt from "./robots.txt.js";
 import NotFound from "./views/NotFound.js";
 import Home from "./views/Home.js";
 import Error from "./views/Error.js";
+import { release } from "./release.js";
 
 const app = new Hono();
+
+app.get("/healthz", (c) => {
+  c.header("Cache-Control", "no-store");
+  return c.text(release);
+});
 
 // 压缩响应
 app.use(compress());

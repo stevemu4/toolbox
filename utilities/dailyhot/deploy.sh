@@ -1,35 +1,17 @@
-#!/bin/bash
-
-# 日志文件
-LOG_FILE="deploy.log"
-
-# 输出时间戳的日志函数
-log() {
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] $1" | tee -a $LOG_FILE
-}
-
-# 错误处理函数
-handle_error() {
-    log "错误: $1"
-    exit 1
-}
-
-# 开始拉去代码
-log "开始拉取代码..."
-git pull
-# 开始部署
-log "开始部署..."
-
-# 安装依赖
-log "正在安装依赖..."
-npm install || handle_error "npm install 失败"
-
-# 构建项目
-log "正在构建项目..."
-npm run build || handle_error "构建失败"
-
-# 使用 pm2 重启或启动项目
-log "正在启动/重启服务..."
-pm2 restart daily-news || pm2 start ecosystem.config.cjs || handle_error "PM2 启动失败"
-
-log "部署完成!"
+#!/usr/bin/env bash
+set -euo pipefail
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+git pull --ff-only
+pnpm install --frozen-lockfile
+pnpm test
+expected=$(node --input-type=module -e 'import {release} from "./dist/release.js";console.log(release)')
+pm2 startOrRestart ecosystem.config.cjs --only daily-news --update-env
+for attempt in {1..12}; do
+  if current=$(curl -fsS --max-time 2 http://127.0.0.1:6688/healthz) && [[ "$current" == "$expected" ]]; then
+    printf 'DailyHot %s is ready.\n' "$expected"
+    exit 0
+  fi
+  sleep 1
+done
+printf 'DailyHot did not confirm release %s. Verify PM2 status and restore the previous artifact.\n' "$expected" >&2
+exit 1

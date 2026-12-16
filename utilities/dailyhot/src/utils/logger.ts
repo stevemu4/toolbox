@@ -66,7 +66,8 @@ const logger = createLogger({
 });
 
 // 控制台输出
-if (process.env.NODE_ENV !== "production") {
+// The company service disables file logging and relies on systemd journal output.
+if (process.env.NODE_ENV !== "production" || pathOption.length === 0) {
   try {
     logger.add(
       new transports.Console({

@@ -123,3 +123,13 @@ test("Baidu caches valid lists and legitimate empties, never maintenance pages o
   boardHtml = board([{ content: [{ title: "恢复" }] }]);
   assert.equal((await (await fetchBoard()).json()).data[0].title, "恢复");
 });
+
+test("local readiness identifies running build without calling upstream", async () => {
+  const before = sequence;
+  const { release } = await import("../dist/release.js");
+  const res = await app.request("/healthz");
+  assert.equal(res.headers.get("cache-control"), "no-store");
+  assert.equal(await res.text(), release);
+  assert.match(release, /^\d+\.\d+\.\d+-[a-f0-9]{16}$/);
+  assert.equal(sequence, before);
+});
