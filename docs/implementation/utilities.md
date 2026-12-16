@@ -15,3 +15,10 @@
 
 - 使用含换行、两条带文本评论和一条未知结构的模拟响应，验证原文留存、提示和 CSV 行数。旧 CLI 的提示断言失败，修改后 Python unittest 5 项和 compileall 均通过。根构建和回归通过。
 - 命令行程序没有浏览器界面、独立编译构建或配置的类型检查。执行了 comments --help，没有连接后端。
+
+## C11 历史 Sites 下载器
+
+TypeScript 的实际 glob 声明来自 next/types/global.d.ts，eager 结果是 Record<string, unknown>。去除该声明不接受的泛型参数，继续用 typeof 检查真实文件正文。Vite 配置函数明确返回 Promise<UserConfig>，避免 publicDir: false 被推宽为 boolean。
+
+- 增加 npm run typecheck，接入 prebuild 自动拦截类型回归。不修改 tsconfig、排除目录或忽略错误。干净 npm ci 后原始 tsc 复现 TS2558/TS2769，修复后构建前后 tsc --noEmit --incremental false、构建、69 项测试、根同步构建和回归通过。原有 instagram-html.test.mjs 未用变量 probe 警告仍在。
+- Wrangler 本地模式运行构建结果，Chromium 仅允许本地请求。HTML、CSS、SVG、三份 JS 均返回 200。提交无效输入时页面显示链接提示，没有发起接口请求。未联通云端数据或真实上游。

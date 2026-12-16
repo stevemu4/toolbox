@@ -2,7 +2,7 @@ import handler from "vinext/server/fetch-handler";
 import { runWithConnectorBinding } from "../lib/connector-context";
 import type { ConnectorBinding } from "../lib/connector-contract.mjs";
 
-const files = import.meta.glob<string>(
+const files = import.meta.glob(
   ["../public/instagram/*.html", "../public/assets/*.{css,js}", "../public/favicon.svg"],
   { eager: true, query: "?raw", import: "default" },
 );
