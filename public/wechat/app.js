@@ -1,5 +1,5 @@
 import {EXTENSION_ID} from './config.js';
-import {draftStorage, inspectDraft, needsAttention, needsRetry, readHandoff} from './workspace.js';
+import {draftStorage, inspectDraft, mergeDrafts, needsAttention, needsRetry, readHandoff} from './workspace.js?v=5';
 
 const byId = id => document.getElementById(id);
 const storage = draftStorage(() => window.localStorage);
@@ -16,6 +16,16 @@ if (handoff && !draftInput.value.trim()) {
   storage.set('links', handoff);
   handoff = '';
 }
+let lastDraft = draftInput.value;
+function compareDraft() {
+  const remote = storage.current('links') || '';
+  const conflict = remote !== lastDraft && remote !== draftInput.value;
+  byId('draft-conflict').hidden = !conflict;
+  return conflict;
+}
+window.addEventListener('storage', event=>{
+  if (event.key === 'wechat-archive:links' || event.key === null) compareDraft();
+});
 let draft = inspectDraft(draftInput.value);
 if (draft.links.includes(handoff)) handoff = '';
 let batches = [];
@@ -80,9 +90,11 @@ function updateControls() {
   byId('view-active').hidden = !activeId || activeId === selected;
   byId('stop').hidden = !batch || activeId !== selected || !['running','stopping'].includes(batch.status);
   byId('stop').disabled = !connected || busy || batch?.status === 'stopping';
-  const canRetry = batch?.archiveMode === 'zip' && batch.jobs.some(needsRetry) &&
+  const canRetry = batch?.archiveMode === 'zip' &&
     !['downloaded','downloading','cleanup-pending'].includes(batch.package?.status);
-  byId('retry').hidden = !canRetry || activeId === selected;
+  byId('retry').hidden = !canRetry || activeId === selected || !batch.jobs.some(needsRetry);
+  byId('review-retry').hidden = !canRetry || activeId === selected || !batch.jobs.some(job=>job.status==='warning');
+  byId('review-retry').disabled = legacy || !connected || busy || !!activeId;
   byId('retry').disabled = legacy || !connected || busy || !!activeId;
 }
 
@@ -165,6 +177,8 @@ function jobRow(job, number, batch, expanded) {
     item.append(controls);
   } else if (/^https:\/\//i.test(job.url || '')) {
     const link = node('a', '打开原文 ↗');
+    link.dataset.focusKey = job.url + ':article';
+    link.setAttribute('aria-label', '打开第 ' + number + ' 篇原文');
     link.href = job.url;
     link.target = '_blank';
     link.rel = 'noopener noreferrer';
@@ -179,7 +193,9 @@ function jobRow(job, number, batch, expanded) {
     const details = node('details', '');
     details.dataset.url = job.url;
     details.open = expanded.has(job.url);
-    details.append(node('summary', '查看 ' + job.files.length + ' 个文件（含重试记录）'));
+    const summary = node('summary', '查看 ' + job.files.length + ' 个文件（含重试记录）');
+    summary.dataset.focusKey = job.url + ':files';
+    details.append(summary);
     for (const file of job.files) {
       const row = node('p', file.filename.split(/[/\\]/).pop() +
         (file.width ? ' · ' + file.width + ' × ' + file.height + ' ' : ' '));
@@ -202,10 +218,28 @@ function render() {
   const batch = selectedBatch();
   byId('empty').hidden = Boolean(batch);
   byId('batch-view').hidden = !batch;
-  const options = batches.map(b => [b.id, b.createdAt, b.jobs.length, b.id === activeId]);
+  const options = batches.map(b => [b.id, b.createdAt, b.jobs.length, b.id === activeId,
+    b.jobs.filter(needsRetry).length, b.package?.status, b.jobs.find(job=>job.title)?.title]);
   const optionKey = JSON.stringify(options);
   if (previousOptions !== optionKey) {
     previousOptions = optionKey;
+    byId('no-recent').hidden = Boolean(options.length);
+    const focused = document.activeElement?.dataset.batch;
+    const items = options.map(([id,date,count,running,missing,status,headline])=>{
+      const time = new Date(date);
+      const button = node('button','');
+      button.type = 'button';
+      button.dataset.batch = id;
+      const title = headline || '文章存档';
+      const phase = running ? '运行中' : status==='downloaded' ? '已领取' :
+        missing ? '待补 '+missing+' 篇' : status==='ready' ? '可领取' : '查看详情';
+      button.append(node('strong',title),node('span',count+' 篇 · '+phase),
+        node('small',Number.isNaN(time.getTime())?'历史批次':dateFormat.format(time)));
+      button.onclick = () => {selectBatch(id);render();};
+      return button;
+    });
+    byId('recent-batches').replaceChildren(...items);
+    if(focused)items.find(item=>item.dataset.batch===focused)?.focus({preventScroll:true});
     byId('batches').replaceChildren(...options.map(([id, date, count, running]) => {
       const timestamp = new Date(date);
       const option = node('option', (running ? '运行中 · ' : '') +
@@ -214,15 +248,16 @@ function render() {
       return option;
     }));
   }
+  for(const item of byId('recent-batches').children) item.setAttribute('aria-current',String(item.dataset.batch===selected));
   byId('batches').value = selected;
   const filter = byId('job-filter').value;
-  const key = JSON.stringify([batch, activeId, connection, busy, filter]);
+  const key = JSON.stringify([batch, activeId, connection, legacy, busy, filter]);
   if (key === previousBatchView) return;
   previousBatchView = key;
   if (!batch) return;
   const jobs = batch.jobs;
   const done = jobs.filter(j => j.status === 'done').length;
-  const finished = done + jobs.filter(needsRetry).length;
+  const finished = done + jobs.filter(needsRetry).length + jobs.filter(j=>j.status==='warning').length;
   const phase = activeId === batch.id ?
     (jobs.some(j => j.status === 'waiting') ? '等待手动展开' : '正在处理') :
     ({stopped: '已停止', interrupted: '采集中断', complete: '处理结束'}[batch.status] || '历史批次');
@@ -238,6 +273,8 @@ function render() {
   const expanded = new Set([...list.querySelectorAll('details[open]')].map(d => d.dataset.url));
   const rows = [];
   for (const [index, job] of jobs.entries()) {
+    if (filter === 'missing' && !needsRetry(job)) continue;
+    if (filter === 'warning' && job.status !== 'warning') continue;
     if (filter === 'attention' && !needsAttention(job)) continue;
     rows.push(jobRow(job, index + 1, batch, expanded));
   }
@@ -246,11 +283,15 @@ function render() {
     const target = [...list.querySelectorAll('[data-focus-key]')].find(el => el.dataset.focusKey === focusedKey);
     if (target && !target.disabled) target.focus({preventScroll: true});
   }
-  byId('filter-empty').hidden = filter !== 'attention' || rows.length > 0;
+  byId('filter-empty').textContent = '本批没有符合当前筛选的文章。';
+  byId('filter-empty').hidden = filter === 'all' || rows.length > 0;
 }
 
 function selectBatch(id) {
-  if (id !== selected) byId('job-filter').value = 'all';
+  if (id !== selected) {
+    byId('job-filter').value = 'all';
+    byId('notice').textContent = '';
+  }
   selected = id;
   storage.set('selected', id);
 }
@@ -309,11 +350,11 @@ async function act(type, data = {}) {
   }
 }
 
-function submit(type) {
+function submit(type, scope = 'missing') {
   if (busy) return;
   const data = type === 'start' ? {
     text: draftInput.value, options: {segments: byId('segments').checked, pace: Number(byId('pace').value), interaction: byId('interaction').value}
-  } : {batchId: selected, interaction: byId('interaction').value};
+  } : {batchId: selected, scope, interaction: byId('interaction').value};
   const signature = JSON.stringify({type, ...data});
   let pending;
   try { pending = JSON.parse(storage.get('pending')); } catch { /* No pending request. */ }
@@ -322,14 +363,27 @@ function submit(type) {
   act(type, {...data, requestId: pending.requestId});
 }
 
-function updateDraft() {
+function updateDraft(force = false) {
   draft = inspectDraft(draftInput.value);
-  storage.set('links', draftInput.value);
+  if (force || !compareDraft()) {
+    storage.set('links', draftInput.value);
+    lastDraft = storage.current('links') || '';
+    byId('draft-conflict').hidden = true;
+  }
   byId('input-notice').textContent = '';
   if (draft.links.includes(handoff)) handoff = '';
   updateControls();
 }
-draftInput.oninput = updateDraft;
+draftInput.oninput = () => updateDraft();
+byId('merge-draft').onclick = () => {
+  draftInput.value = mergeDrafts(draftInput.value, storage.current('links') || '');
+  updateDraft(true);
+};
+byId('load-draft').onclick = () => {
+  draftInput.value = storage.current('links') || '';
+  updateDraft(true);
+};
+byId('keep-draft').onclick = () => updateDraft(true);
 byId('append-handoff').onclick = () => {
   draftInput.value = [draftInput.value.trimEnd(), handoff].filter(Boolean).join('\n');
   handoff = '';
@@ -347,6 +401,9 @@ byId('copy-links').onclick = async () => {
 };
 byId('start').onclick = () => submit('start');
 byId('retry').onclick = () => submit('retry');
+byId('review-retry').onclick = () => {
+  if(window.confirm('这些文章已生成文件，再次采集可能仍需人工核对。继续？')) submit('retry','warning');
+};
 byId('stop').onclick = () => { if (selected === activeId) act('stop', {batchId: selected}); };
 byId('downloads').onclick = () => act('downloads');
 byId('reconnect').onclick = () => refresh();

@@ -36,6 +36,10 @@ export function draftStorage(getStorage) {
       if (memory.has(key)) return memory.get(key);
       try { return getStorage().getItem('wechat-archive:' + key); } catch { return null; }
     },
+    current(key) {
+      try { return getStorage().getItem('wechat-archive:' + key); }
+      catch { return memory.get(key) ?? null; }
+    },
     set(key, value) {
       memory.set(key, value);
       try { getStorage().setItem('wechat-archive:' + key, value); } catch { /* Session remains usable. */ }
@@ -47,5 +51,10 @@ export function draftStorage(getStorage) {
   };
 }
 
-export const needsRetry = job => ['failed', 'warning', 'stopped'].includes(job.status);
-export const needsAttention = job => job.status === 'waiting' || needsRetry(job);
+export const needsRetry = job => ['failed', 'stopped'].includes(job.status);
+export const needsAttention = job => ['waiting', 'warning'].includes(job.status) || needsRetry(job);
+
+export function mergeDrafts(left, right) {
+  const lines = [left,right].flatMap(text=>text.split(/\r?\n/)).filter(line=>line.trim());
+  return [...new Set(lines)].join('\n');
+}

@@ -20,7 +20,12 @@ export function validate(m) {
   }
   if(['stop','retry','show','resume','focusArticle','downloadZip','buildZip'].includes(m.type) && (typeof m.batchId!=='string' || !m.batchId || m.batchId.length>128)) throw Error('缺少批次编号');
   if(['resume','focusArticle'].includes(m.type) && (typeof m.token!=='string' || !m.token || m.token.length>128)) throw Error('缺少展开请求编号');
+  if(m.type==='retry'&&m.scope!==undefined&&!['missing','warning'].includes(m.scope))throw Error('重试范围无效');
   if(m.type==='retry'&&m.interaction!==undefined&&!['auto','review'].includes(m.interaction))throw Error('展开方式无效');
   if(m.type==='show'&&(!Number.isInteger(m.downloadId)||m.downloadId<0))throw Error('下载编号无效');
   return m;
+}
+
+export function retryTarget(job,scope='missing'){
+  return scope==='warning' ? job.status==='warning' : ['failed','stopped'].includes(job.status);
 }

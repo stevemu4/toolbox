@@ -18,7 +18,7 @@
     <header class="page-head">
       <div>
         <h1>公众号推文存档</h1>
-        <p>把微信文章存成长图和正文，一批打包成一个 ZIP。</p>
+        <p>批量保存长图和正文，补齐未完成的文章后下载 ZIP。</p>
       </div>
       <a href="#setup" id="connection" class="connection">正在检测扩展…</a>
     </header>
@@ -27,6 +27,11 @@
       <a href="#setup">安装与连接 ↓</a>
     </aside>
     <div class="workspace">
+      <aside class="batch-nav" aria-label="最近批次">
+        <h2>最近批次</h2>
+        <div id="recent-batches"></div>
+        <p id="no-recent" class="hint">连接扩展后显示本机记录。</p>
+      </aside>
       <section class="card compose" aria-labelledby="create-title">
         <header class="card-head"><h2 id="create-title">新建存档</h2><span class="subtle">每批最多 100 篇</span></header>
         <label for="links">文章链接</label>
@@ -34,6 +39,14 @@
         <div class="input-meta"><span id="count" aria-live="polite">已识别 0 篇</span><button type="button" class="text" id="copy-links" disabled>复制有效链接</button></div>
         <p class="hint" id="input-help">支持混合文字，自动识别并去重。</p>
         <button id="append-handoff" type="button" class="secondary" hidden>将首页选中的文章加入草稿</button>
+        <div id="draft-conflict" role="status" hidden>
+          <p>另一页面已修改草稿。当前输入已保留，请选择要保存的内容。</p>
+          <div class="actions">
+            <button type="button" class="secondary" id="merge-draft">合并两份</button>
+            <button type="button" class="text" id="load-draft">使用另一页</button>
+            <button type="button" class="text" id="keep-draft">保留本页</button>
+          </div>
+        </div>
         <details class="settings">
           <summary>采集设置</summary>
           <div class="field"><label for="interaction">文章展开</label><select id="interaction"><option value="auto">自动识别，必要时暂停</option><option value="review">每篇由我手动展开</option></select></div>
@@ -57,9 +70,10 @@
           <div id="archive" class="archive-box" hidden></div>
           <div class="actions batch-actions">
             <button type="button" id="stop" class="secondary" hidden>停止此批次</button>
-            <button type="button" id="retry" class="secondary" hidden>重试待处理文章</button>
+            <button type="button" id="retry" class="secondary" hidden>仅补采未完成文章</button>
+            <button type="button" id="review-retry" class="text" hidden>重新采集需检查文章</button>
           </div>
-          <div class="field jobs-filter"><label for="job-filter">文章明细</label><select id="job-filter"><option value="all">全部文章</option><option value="attention">待处理</option></select></div>
+          <div class="field jobs-filter"><label for="job-filter">文章明细</label><select id="job-filter"><option value="all">全部文章</option><option value="attention">全部待处理</option><option value="missing">未完成</option><option value="warning">需检查</option></select></div>
           <ol id="jobs"></ol>
           <p id="filter-empty" class="hint" hidden>本批没有待处理的文章。</p>
         </div>

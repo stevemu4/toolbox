@@ -60,3 +60,25 @@ test('local and hosted clients ship the same controller, styles and draft rules'
       await readFile(new URL('../../public/wechat/' + name, import.meta.url),'utf8'), name);
   }
 });
+
+test('draft conflict retains both inputs and current storage bypasses the stale tab cache',async()=>{
+ const {mergeDrafts}=await import('../web/workspace.js');
+ const data=new Map();
+ const create=()=>draftStorage(()=>({getItem:key=>data.get(key),setItem:(key,v)=>data.set(key,v)}));
+ const left=create(),right=create();
+ left.set('links','A\nB');
+ right.set('links','A\nC');
+ assert.equal(left.current('links'),'A\nC');
+ assert.equal(mergeDrafts(left.get('links'),left.current('links')),'A\nB\nC');
+});
+
+test('both ends agree on default retry scope and warnings require explicit recapture',async()=>{
+ const {retryTarget}=await import('../extension/protocol.js');
+ const {needsRetry}=await import('../web/workspace.js');
+ for(const status of ['done','failed','warning','stopped','waiting']){
+  assert.equal(needsRetry({status}),retryTarget({status}));
+  assert.equal(retryTarget({status}),['failed','stopped'].includes(status));
+  assert.equal(retryTarget({status},'warning'),status==='warning');
+ }
+ assert.throws(()=>validate({protocol:2,type:'retry',batchId:'test',requestId:'abcde12345-12345',scope:'all'}),/范围/);
+});

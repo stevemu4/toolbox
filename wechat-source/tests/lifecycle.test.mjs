@@ -173,3 +173,22 @@ test('stop is rejected after capture even if ZIP serialization is still running'
    const s=await settled();assert.equal(s.state.batches[0].status,'complete');
  } finally {unlock();Blob.prototype.arrayBuffer=original;}
 });
+
+test('mixed batch recaptures only incomplete jobs, then warning scope independently',async()=>{
+ const source=store.archiveState.batches[0];
+ source.jobs[0].status='warning';
+ source.jobs.push({status:'failed',url:'https://mp.weixin.qq.com/s/pending',attempt:1,files:[]});
+ listeners=[];await import('../extension/runner.js?mixed=1');
+ const batchId=source.id;
+ const result=await req('retry',{batchId,requestId:'retry-missing-1234567'});
+ assert(result.ok,result.error);
+ const mixed=(await settled()).state.batches[0];
+ assert.deepEqual(mixed.jobs.map(job=>job.status),['warning','done']);
+ assert.deepEqual(mixed.jobs.map(job=>job.attempt),[1,2]);
+ assert.equal(mixed.package.status,'ready');
+ const review=await req('retry',{batchId,requestId:'retry-warning-1234567',scope:'warning'});
+ assert(review.ok,review.error);
+ const completed=(await settled()).state.batches[0];
+ assert.deepEqual(completed.jobs.map(job=>job.attempt),[2,2]);
+ assert.equal(completed.package.status,'ready');
+});

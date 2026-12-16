@@ -1,3 +1,4 @@
+import {retryTarget} from './protocol.js';
 import {createCapture} from './capture.js';
 import {createInteractionGate} from './interaction.js';
 import {parseLinks} from './core.js';
@@ -158,11 +159,11 @@ async function handle(m){
     if(b.archiveMode!=='zip')throw Error('旧版批次已下载到本机；请点击开始保存创建 ZIP 批次');
     if(archive.isDownloading(b.id))throw Error('ZIP 正在下载，请等待完成');
     if(['downloaded','cleanup-pending'].includes(b.package?.status))throw Error('此批次临时内容已清理，请重新开始采集');
-    if(!b.jobs.some(j=>['failed','stopped','warning'].includes(j.status)))throw Error('没有需要重试的文章');
+    if(!b.jobs.some(j=>retryTarget(j,m.scope)))throw Error('没有需要重试的文章');
     // Leave jobs retryable when the temporary ZIP cannot be invalidated.
     next=structuredClone(b);
     await archive.invalidate(next);
-    for(const j of next.jobs)if(['failed','stopped','warning'].includes(j.status)){
+    for(const j of next.jobs)if(retryTarget(j,m.scope)){
       j.history||=[];j.history.push({attempt:j.attempt,status:j.status,message:j.message,fileIds:(j.files||[]).map(f=>f.id)});
       // Keep old receipts available in the UI and JSON.
       j.status='queued';j.message='等待重试';j.failureCode=null;
