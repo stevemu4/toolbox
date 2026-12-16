@@ -9,10 +9,12 @@ const history = ["一个事件", "另一事件"].map((title, i) => ({
   title, desc: "正文", year: "2020", link: "https://example.org/article/" + i,
 }));
 let sequence = 0;
+let boardHtml;
 let failNext = false;
 axios.defaults.adapter = async (request) => {
   if (failNext) { failNext = false; throw Error("upstream unavailable"); }
   let data = ++sequence;
+  if (request.url.includes("top.baidu.com")) data = boardHtml;
   if (request.url.includes("eventsOnHistory")) data = { "01": { "0102": history } };
   if (request.url.endsWith("/false")) data = false;
   return { data, status: 200, statusText: "OK", headers: {}, config: request };
@@ -99,4 +101,25 @@ test("company bundle contains byte-identical compiled runtime and declarations",
     const [built, packaged] = await Promise.all(["dist/", "company/dist/"].map(dir => readFile(new URL(dir + name, root))));
     assert(built.equals(packaged), name);
   }
+});
+
+test("Baidu caches valid lists and legitimate empties, never maintenance pages or broken cards", async () => {
+  const board = content => '<!--s-data:' + JSON.stringify({ data: { cards: [{ content }] } }) + '-->';
+  const fetchBoard = () => app.request("/baidu?cache=false");
+  boardHtml = board([{ word: "有效榜单" }]);
+  const first = await (await fetchBoard()).json();
+  assert.equal(first.data[0].title, "有效榜单");
+  for (const invalid of ["maintenance", "<!--s-data:no JSON-->", "<!--s-data:{}-->", board([{}]), board([null])]) {
+    boardHtml = invalid;
+    assert.equal((await fetchBoard()).status, 502);
+    const previous = await (await app.request("/baidu")).json();
+    assert.equal(previous.fromCache, true);
+    assert.deepEqual(previous.data, first.data);
+    assert.equal(previous.updateTime, first.updateTime);
+  }
+  boardHtml = board([]);
+  assert.deepEqual((await (await fetchBoard()).json()).data, []);
+  assert.equal((await (await app.request("/baidu")).json()).total, 0);
+  boardHtml = board([{ content: [{ title: "恢复" }] }]);
+  assert.equal((await (await fetchBoard()).json()).data[0].title, "恢复");
 });

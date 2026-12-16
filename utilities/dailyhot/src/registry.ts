@@ -1,3 +1,4 @@
+import { InvalidUpstreamData } from "./utils/getData.js";
 import { fileURLToPath } from "url";
 import { config } from "./config.js";
 import { Hono } from "hono";
@@ -88,6 +89,9 @@ for (let index = 0; index < allRoutePath.length; index++) {
     try {
       fullList = await handleRoute(c, noCache);
     } catch (error) {
+      if (error instanceof InvalidUpstreamData) {
+        return c.json({ code: 502, message: error.message }, 502);
+      }
       if (error instanceof Error && (error as { status?: number }).status === 400) {
         return c.json({ code: 400, message: error.message }, 400);
       }

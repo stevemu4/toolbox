@@ -1,5 +1,5 @@
 import type { RouterData, ListContext, Options, RouterResType } from "../types.js";
-import { get } from "../utils/getData.js";
+import { get, InvalidUpstreamData } from "../utils/getData.js";
 
 const typeMap: Record<string, string> = {
   realtime: "热搜",
@@ -54,52 +54,45 @@ interface BaiduSData {
 const getList = async (options: Options, noCache: boolean): Promise<RouterResType> => {
   const { type } = options;
   const url = `https://top.baidu.com/board?tab=${type}`;
-  const result = await get<string>({
+  return get({
     url,
     noCache,
     headers: {
       "User-Agent":
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/121.0.0.0 Safari/537.36",
     },
-  });
-  // 正则查找
-  const pattern = /<!--s-data:(.*?)-->/s;
-  const matchResult = result.data.match(pattern);
-  if (!matchResult) {
-    return {
-      ...result,
-      data: [],
-    };
-  }
-  let jsonObject: BaiduItem[] = [];
-  try {
-    const sData: BaiduSData = JSON.parse(matchResult[1]);
-    const cardContent = sData.data?.cards?.[0]?.content ?? sData.cards?.[0]?.content;
-    if (Array.isArray(cardContent)) {
-      if (cardContent.length > 0 && Array.isArray(cardContent[0]?.content)) {
-        jsonObject = cardContent[0].content!;
-      } else {
-        jsonObject = cardContent;
-      }
-    }
-  } catch {
-    jsonObject = [];
-  }
-  return {
-    ...result,
-    data: jsonObject.map((v, index: number) => {
-      const title = v.word ?? v.title ?? "";
-      return {
-        id: v.index ?? index + 1,
-        title,
-        desc: v.desc ?? "",
-        cover: v.img ?? v.imgInfo?.src ?? "",
-        author: v.show?.length ? v.show : "",
-        timestamp: 0,
-        hot: parseInt((v.hotScore ?? v.hotTag ?? "0").toString(), 10) || 0,
-        url: `https://www.baidu.com/s?wd=${encodeURIComponent(v.query ?? title)}`,
-        mobileUrl: v.rawUrl ?? v.url ?? "",
-      };
-    }),
-  };
+  }, { version: "baidu-board-v1", parse: parseBoard });
 };
+
+function parseBoard(raw: unknown): RouterResType["data"] {
+  const invalid = () => new InvalidUpstreamData("百度榜单格式异常，请稍后重试");
+  const payload = typeof raw === "string" && raw.match(/<!--s-data:(.*?)-->/s)?.[1];
+  if (!payload) throw invalid();
+  let sData: BaiduSData;
+  try {
+    sData = JSON.parse(payload);
+  } catch {
+    throw invalid();
+  }
+  const cards = sData?.data?.cards ?? sData?.cards;
+  const content = Array.isArray(cards) && cards[0]?.content;
+  if (!Array.isArray(content)) throw invalid();
+  const items = Array.isArray(content[0]?.content) ? content[0].content : content;
+  return items.map((v, index) => {
+    const title = v?.word ?? v?.title;
+    if (typeof title !== "string" || !title.trim()) throw invalid();
+    const query = v.query ?? title;
+    if (typeof query !== "string") throw invalid();
+    return {
+      id: v.index ?? index + 1,
+      title,
+      desc: v.desc ?? "",
+      cover: v.img ?? v.imgInfo?.src ?? "",
+      author: v.show?.length ? v.show : "",
+      timestamp: 0,
+      hot: parseInt(String(v.hotScore ?? v.hotTag ?? "0"), 10) || 0,
+      url: `https://www.baidu.com/s?wd=${encodeURIComponent(query)}`,
+      mobileUrl: v.rawUrl ?? v.url ?? "",
+    };
+  });
+}
