@@ -92,7 +92,16 @@ await syncFile('wechat-source/extension/core.js', 'wechat-source/web/core.js');
 for (const file of ['app.js', 'config.js', 'core.js', 'style.css', 'workspace.js']) {
   await syncFile(`wechat-source/web/${file}`, `public/wechat/${file}`);
 }
-for (const name of ['instagram/index.html', 'assets/instagram.css', 'assets/instagram.js', 'assets/instagram-links.js', 'assets/instagram-analytics.js', 'assets/photo-zip.js']) {
+// The single-purpose downloader has no workbench. Add the save action only on the main site.
+const quickSource=await readFile(join(root,'utilities/instagram-downloader/public/instagram/index.html'),'utf8');
+const quickPage=quickSource.replace('<div id="posts"></div>',
+  '<button type="button" class="secondary" id="save-selection" disabled>保存这次选择</button><p id="saved-selection" role="status"></p><div id="posts"></div>')
+  .replace('</body>', '<script type="module" src="/assets/save-selection.js"></script>\n</body>');
+const quickTarget=join(root,'public/instagram/index.html');
+if(check){
+  if(await readFile(quickTarget,'utf8')!==quickPage)throw Error('Out of sync: quick photo page');
+}else await writeFile(quickTarget,quickPage);
+for (const name of ['assets/instagram.css', 'assets/instagram.js', 'assets/instagram-links.js', 'assets/instagram-analytics.js', 'assets/photo-zip.js']) {
   await syncFile('utilities/instagram-downloader/public/' + name, 'public/' + name);
 }
 await syncExtensionZip();

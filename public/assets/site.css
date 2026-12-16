@@ -92,7 +92,7 @@ h1, h2, h3 { line-height: 1.12; font-weight: 750; letter-spacing: -.035em; }
 .cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(12px, 1.5vw, 20px); }
 .tool-card { display: flex; flex-direction: column; border-radius: 12px; border: 1px solid var(--line); overflow: hidden; background: var(--surface); transition: border-color .16s; }
 .tool-card:hover { border-color: var(--control-line); }
-.tool-art { height: clamp(158px, 21vh, 220px); display: grid; place-items: center; background: #e9e7df; border-bottom: 1px solid var(--line); }
+.tool-art { height: clamp(132px, 18vh, 186px); display: grid; place-items: center; background: #e9e7df; border-bottom: 1px solid var(--line); }
 .instagram .tool-art { background: #e2e8e8; }
 .wechat .tool-art { background: #ece5d7; }
 .tool-art img { width: min(96%, 290px); height: 100%; max-height: 100%; object-fit: contain; transition: transform .18s var(--ease); }

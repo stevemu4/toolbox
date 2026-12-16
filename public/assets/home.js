@@ -30,11 +30,40 @@ function identify(value) {
   }
 }
 
+// A text input otherwise strips line breaks and joins separate pasted URLs.
+input.addEventListener('paste',event=>{
+  const raw=event.clipboardData?.getData('text/plain') || '';
+  if (!/[\r\n]/.test(raw) || !raw.trim().includes('http'))return;
+  event.preventDefault();
+  const normalized=raw.trim().replace(/\s+/g,' ');
+  if(normalized.length+input.value.length-(input.selectionEnd||0)+(input.selectionStart||0)>input.maxLength){
+    message.textContent='链接过长，请在「我的批次」中分批粘贴。';
+    return;
+  }
+  input.setRangeText(normalized,input.selectionStart||0,input.selectionEnd||0,'end');
+  input.dispatchEvent(new Event('input'));
+});
+/** @param {string} raw */
+function group(raw) {
+  const links=raw.trim().split(/\s+/);
+  if(links.length<2)return null;
+  const items=links.map(identify);
+  if(items.some(item=>!item.link))return null;
+  return [...new Set(items.map(item=>item.link))].join('\n');
+}
 let revision = 0;
 form.hidden = false;
 form.addEventListener('submit', event => {
   event.preventDefault();
   revision++;
+  const list=group(input.value);
+  if(list){
+    try{
+      sessionStorage.setItem('toolbox-import',list);
+      location.assign('/batches/#import');
+    }catch{message.textContent='无法在此浏览器中交接，请打开「我的批次」手动粘贴。';}
+    return;
+  }
   const result = identify(input.value);
   if (!result.link || !result.path) {
     input.setAttribute('aria-invalid', 'true');
@@ -52,6 +81,11 @@ form.addEventListener('submit', event => {
 input.addEventListener('input', () => {
   revision++;
   input.removeAttribute('aria-invalid');
+  if(group(input.value)){
+    copy.hidden=true;
+    message.textContent='已识别多条链接。打开后可按平台分组，确认后再保存。';
+    return;
+  }
   const result = identify(input.value);
   copy.hidden = result.path !== '/wechat/';
   if (result.error) {

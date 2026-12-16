@@ -1,5 +1,5 @@
 /**
- * @typedef {{index:number,width:number,height:number,path:string,checked:boolean}} Choice
+ * @typedef {{index:number,width:number,height:number,path:string,checked:boolean,missing?:boolean}} Choice
  * @typedef {{id:string, revision:number, title:string, updated:number, kind:'photos'|'articles',
  *   urls:string[], selections:Record<string,Choice[]>, exports:{at:number,count:number,partial:boolean}[]}} Batch
  */
@@ -68,12 +68,12 @@ export async function commitBatch(data, remove=false) {
   } finally { db.close(); }
 }
 
-/** @param {{url:string,index:number,width?:number,height?:number,input:HTMLInputElement}} photo
+/** @param {{url:string,index:number,width?:number,height?:number,missing?:boolean,input:HTMLInputElement}} photo
  * @returns {Choice} */
 export function snapshot(photo) {
   // Signed query parameters can expire and must never be retained.
   return {path:new URL(photo.url).pathname, index:photo.index, width:photo.width || 0,
-    height:photo.height || 0, checked:photo.input.checked};
+    height:photo.height || 0, checked:photo.input.checked, missing:Boolean(photo.missing)};
 }
 
 /** @param {Choice[]} previous @param {Choice} entry */

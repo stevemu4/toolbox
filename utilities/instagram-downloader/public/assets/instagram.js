@@ -47,7 +47,7 @@ function syncActions() {
     $('download').textContent = '请先分包下载';
     $('download').disabled = true;
   } else if (partial) $('download').textContent = `继续准备剩余 ${selected - partial.files.length} 张`;
-  else if (remainder && selected) $('download').textContent = `仅补存 ${selected} 张`;
+  else if (selected && (remainder || entries.filter(e=>e.input.checked).every(e=>e.missing))) $('download').textContent = `仅补存 ${selected} 张`;
   $('save-partial').hidden = !partial;
   $('save-partial').disabled = busy;
   if (partial) $('save-partial').textContent = `先下载已准备的 ${partial.files.length} 张`;
@@ -58,6 +58,7 @@ function syncActions() {
     button.disabled = busy || imageWait > 0;
   }
   if (imageWait) $('download').textContent = `下载暂停（${imageWait}s）`;
+  if(quickSave)quickSave.disabled=busy||!entries.length;
   desk?.sync?.(batch, phase);
   if (!remaining && !imageWait && retryTimer) {
     clearInterval(retryTimer);
@@ -224,6 +225,10 @@ function showPost(task, post) {
   post.photos.forEach((photo, i) => {
     const checked = prior.length ? Boolean(preserved[i]?.input.checked) : true;
     grid.append(photoCard(photo, post, next, checked));
+    if (preserved[i]?.missing) {
+      next.photos[i].missing=true;
+      next.photos[i].progress.textContent='待补存';
+    }
   });
   const notice = document.createElement('div');
   const restoredChanged = desk?.restore?.(task.url, next.photos, !prior.length);
@@ -375,7 +380,7 @@ function discardAttempt(resetRemainder = true) {
   clearPartial();
   if (resetRemainder) remainder = false;
   for (const task of batch) {
-    for (const entry of task.photos) entry.progress.textContent = '';
+    for (const entry of task.photos) entry.progress.textContent = entry.missing ? '待补存' : '';
   }
   showMessage('download-status', '');
 }
@@ -384,6 +389,7 @@ function recordFailure(files, selected, error) {
   const failed = selected[files.length];
   const pending = selected.length - files.length - 1;
   selected.forEach((entry, i) => {
+    entry.missing = i >= files.length;
     entry.progress.textContent = i < files.length ? '已准备' : i === files.length ? '未入包' : '未尝试';
   });
   const message = `${failed.code} 第 ${failed.index} 张 · ${error.message}　已准备 ${files.length} 张，未尝试 ${pending} 张。`;
@@ -404,8 +410,12 @@ async function issueArchive(files, selected, signal) {
   const incomplete = files.length < selected.length;
   const blob = await zipPhotos(files, signal);
   signal.throwIfAborted();
-  const suffix = incomplete ? '-partial' : remainder ? '-remaining' : '';
+  const suffix = incomplete ? '-partial' : (remainder || selected.every(e=>e.missing)) ? '-remaining' : '';
   save(blob, `instagram-${new Date().toISOString().slice(0, 10)}${suffix}.zip`);
+  selected.forEach((entry,i)=>{
+    entry.missing=i>=files.length;
+    entry.progress.textContent=entry.missing?'待补存':'已发起下载';
+  });
   desk?.record?.(files.length, incomplete);
   if (incomplete) {
     selected.slice(0, files.length).forEach(entry => {
@@ -496,6 +506,20 @@ for (const [id, checked] of [['select-all', true], ['select-none', false]]) {
     syncActions();
   });
 }
+if(desk)desk.refreshActions=syncActions;
+const quickSave=document.querySelector?.('#save-selection');
+quickSave?.addEventListener('click',()=>{
+  if(phase==='idle')quickSave.dispatchEvent(new CustomEvent('save-picks',{detail:batch}));
+});
+const selectVisible = document.querySelector?.('#select-visible');
+selectVisible?.addEventListener('click',()=>{
+  if(phase!=='idle')return;
+  discardAttempt();
+  for(const entry of batch.flatMap(task=>task.photos)) {
+    if(!entry.input.closest('.photo-card').hidden)entry.input.checked=true;
+  }
+  syncActions();
+});
 const selectedPhotos = () => batch.flatMap(task => task.photos).filter(entry => entry.input.checked);
 $('download').addEventListener('click', () => download(selectedPhotos(), true));
 $('save-partial').addEventListener('click', () => download(selectedPhotos(), true, true));

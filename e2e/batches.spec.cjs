@@ -35,7 +35,7 @@ test('named batches preserve exact selections and send article drafts for explic
     return r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
   });
   await page.goto('/');
-  await page.getByRole('link',{name:'批次工作台'}).click();
+  await page.getByRole('link',{name:'我的批次'}).click();
   await page.locator('#first').click();
   await page.locator('#title').fill('春季上新参考');
   await page.locator('#urls').fill([...urls,urls[0]+'?igsh=test'].join('\n'));
@@ -128,4 +128,78 @@ test('blocked storage offers an escape to a one-off tool without a false save',a
   await expect(page.locator('#first')).toBeDisabled();
   await page.getByRole('link',{name:'只用一次，直接选图'}).click();
   await expect(page.locator('#parse')).toBeEnabled();
+});
+
+test('部分 ZIP 的待补存标记可恢复，换帖失败与另存不覆盖原批次',async({page,baseURL})=>{
+  let fail=true;
+  const saved=()=>page.evaluate(async()=> (await import('/assets/batch-store.js')).listBatches());
+  const read=async()=>{await page.click('#parse');await page.waitForSelector('#parse:enabled');await expect(page.locator('#feedback')).not.toContainText('正在保存')};
+  await page.route('**/*',r=>{
+    const q=r.request(),u=new URL(q.url());
+    if(u.origin!==baseURL)return r.abort();
+    if(u.pathname!=='/api/instagram')return r.continue();
+    if(q.method()==='POST'){
+      const code=q.postDataJSON().url.split('/')[4];
+      if(code==='Failed')return r.fulfill({status:503,json:{error:'本次读取失败'}});
+      return r.fulfill({json:{code,author:'demo',complete:true,photos:[1,3,4].map(index=>({index,width:1,height:1,url:'https://demo.invalid/'+index+'.png'}))}});
+    }
+    if(fail&&q.resourceType()==='fetch'&&u.searchParams.get('image').includes('3.png')){
+      fail=false;return r.fulfill({status:502,json:{error:'本次图片传输中断'}});
+    }
+    return r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
+  });
+  await page.goto('/batches/');await page.click('#first');await page.fill('#title','Review');await page.fill('#urls',urls[0]);await page.click('#confirm');
+  await page.waitForSelector('#links');await read();
+  await page.click('#download');await page.waitForSelector('#save-partial:visible');
+  await Promise.all([page.waitForEvent('download'),page.click('#save-partial')]);
+  await expect(page.locator('#feedback')).toContainText('已保存');
+  for(let i=0;i<2;i++){
+    if(i){await page.reload();await read()}
+    await page.selectOption('#scope','missing');
+    await expect(page.locator('.photo-card:visible')).toHaveCount(2);
+    await expect(page.locator('#download')).toContainText('仅补存 2 张');
+  }
+  const [before]=await saved();
+  await page.fill('#links',urls[0].replace('First','Failed'));await read();
+  await expect(page.locator('#review-message')).toContainText('原清单');
+  expect((await saved())[0]).toEqual(before);
+  await page.click('#restore-source');await expect(page.locator('#links')).toHaveValue(urls[0]);
+  await read();await expect(page.locator('#download')).toContainText('仅补存 2 张');
+  await page.fill('#query','01');await expect(page.locator('#download')).toContainText('含隐藏 2 张');
+  await page.click('#select-visible');await expect(page.locator('#summary')).toContainText('已选 3 张');
+  await page.fill('#links',urls[0].replace('First','Other'));await read();
+  await expect(page.locator('#accept-source')).toBeVisible();
+  await page.click('#copy-batch');await page.click('#confirm');
+  await expect(page.locator('#batch-name')).toContainText('副本');
+  expect((await saved()).map(b=>b.urls[0]).sort()).toEqual([urls[0],urls[0].replace('First','Other')]);
+});
+
+test('首页多行粘贴只预填，普通照片页可保存勾选并恢复',async({page,baseURL})=>{
+  await page.route('**/*',r=>{
+    const q=r.request(),u=new URL(q.url());
+    if(u.origin!==baseURL)return r.abort();
+    if(u.pathname!=='/api/instagram')return r.continue();
+    if(q.method()==='POST')return r.fulfill({json:{code:'First',photos:[1,2].map(index=>({index,url:'https://demo.invalid/'+index+'.png'}))}});
+    return r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
+  });
+  await page.goto('/');
+  await page.locator('#quick-link').evaluate((input,lines)=>{
+    const data=new DataTransfer();
+    data.setData('text/plain',lines.join('\n'));
+    input.dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true}));
+  },urls);
+  await page.locator('#quick-link').press('Enter');
+  await expect(page.locator('#urls')).toHaveValue(urls.join('\n'));
+  await expect(page.locator('#counts')).toContainText('1 帖照片，1 篇文章');
+  expect(await page.evaluate(async()=>(await import('/assets/batch-store.js')).listBatches())).toHaveLength(0);
+  await page.goto('/instagram/');
+  await page.fill('#links',urls[0]);await page.click('#parse');
+  await page.locator('.photo-card input').first().uncheck();
+  page.once('dialog',d=>d.accept('旅行'));
+  await page.click('#save-selection');
+  await page.click('#saved-selection a');
+  await expect(page.locator('#batch-name')).toHaveText('旅行');
+  await page.click('#parse');
+  await expect(page.locator('#summary')).toContainText('已选 1 张');
+  await expect(page.locator('.photo-card input').first()).not.toBeChecked();
 });

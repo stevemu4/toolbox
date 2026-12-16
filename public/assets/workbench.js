@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const date = new Intl.DateTimeFormat('zh-CN',{dateStyle:'short',timeStyle:'short'});
 const editor = $('editor');
 let batches = [], current, mode, preview, blocked=false, busy=false;
-let pending=Promise.resolve(), writing=0;
+let pending=Promise.resolve(), writing=0, staged=null;
 function text(id, value) { $(id).textContent=value; }
 function message(value,error=false) {
   text('feedback',value);
@@ -143,7 +143,7 @@ $('new-form').onsubmit=async event=>{
     }
     let saved;
     if(mode==='copy'){
-      saved=await commitBatch({...draft(title,current.kind,current.urls),selections:current.selections});
+      saved=await commitBatch({...draft(title,current.kind,current.urls),selections:staged?.selections??current.selections,urls:staged?.urls??current.urls});
       blocked=false;
     }else{
       const [photos,articles]=importLinks();
@@ -190,6 +190,16 @@ function installPhotos() {
   // This optional adapter only persists the user's local choices.
   $('posts').before($('filters').content);
   let entries=[];
+  $('restore-source').onclick=()=>{ if(!busy)location.reload(); };
+  $('accept-source').onclick=()=>{
+    if(busy || blocked || !staged || !confirm('用当前清单和勾选替换原内容？要保留两份，请取消后选择“另存副本”。'))return;
+    current.urls=staged.urls;
+    current.selections=staged.selections;
+    staged=null;
+    $('review-source').hidden=true;
+    saveSelection();
+    $('photos').refreshActions();
+  };
   function filterPhotos(){
     const scope=$('scope').value;
     const term=$('query').value.toLowerCase().trim();
@@ -197,12 +207,20 @@ function installPhotos() {
       const card=entry.input.closest('.photo-card');
       const matches=scope==='all' || (scope==='picked' && entry.input.checked) ||
         (scope==='left' && !entry.input.checked) ||
-        (scope==='missing' && ['未入包','未尝试'].includes(entry.progress.textContent));
+        (scope==='missing' && entry.missing);
       card.hidden=!matches || !entry.key.includes(term);
       return !card.hidden;
     });
     $('view-options').hidden=!entries.length;
     const active=scope!=='all'||Boolean(term);
+    $('select-visible').hidden=!active;
+    $('select-visible').disabled=busy||!visible.some(e=>!e.input.checked);
+    const hidden=entries.filter(e=>e.input.checked&&e.input.closest('.photo-card').hidden).length;
+    if(staged)$('download').disabled=true;
+    if(active && hidden && !busy) {
+      const title=$('download').textContent.split(' · 含隐藏')[0];
+      $('download').textContent=title+' · 含隐藏 '+hidden+' 张';
+    } else if(!active || !hidden) $('download').textContent=$('download').textContent.split(' · 含隐藏')[0];
     text('visible-count',active?(visible.length?'显示 '+visible.length+' 张':'没有匹配的照片')+
       ' · 筛选仅影响预览，全选和下载仍按整个批次处理。':'');
     if(visible.length)inspect(visible.includes(preview)?preview:visible[0]);
@@ -222,6 +240,8 @@ function installPhotos() {
         const match=findChoice(prior,snapshot(entry));
         if(!match)changed=true;
         entry.input.checked=match?.checked ?? false;
+        entry.missing=Boolean(match?.missing);
+        if(entry.missing)entry.progress.textContent='待补存';
       }
       const img=entry.input.closest('label').querySelector('img');
       entry.key=[entry.code,img.alt,String(entry.index).padStart(2,'0')].join(' ').toLowerCase();
@@ -238,8 +258,7 @@ function installPhotos() {
   $('photos').sync=(tasks,phase)=>{
     busy=phase!=='idle';
     entries=tasks.flatMap(t=>t.photos);
-    filterPhotos();
-    if(busy||!tasks.length)return;
+    if(busy||!tasks.length){filterPhotos();return;}
     let changed=false;
     const selections={};
     for(const task of tasks){
@@ -247,6 +266,18 @@ function installPhotos() {
       if(picks)selections[task.url]=picks;
     }
     const urls=tasks.map(t=>t.url);
+    const removes=current.urls.some(url=>!urls.includes(url));
+    const hasResult=tasks.some(t=>t.state==='done');
+    const changedUrls=JSON.stringify(urls)!==JSON.stringify(current.urls);
+    // Keep an edited source list separate until the user can review real results.
+    staged=(removes || (changedUrls && !hasResult)) ? {urls,selections} : null;
+    $('review-source').hidden=!staged;
+    if(staged)message('新清单尚未保存，原批次仍在本机。');
+    else if(!blocked&&!writing)message('已保存到本机 · '+date.format(current.updated));
+    $('accept-source').hidden=!hasResult;
+    $('review-message').textContent=hasResult?'原清单仍保留。确认替换或另存副本后再导出。':'新帖尚未读成功，原清单和选择仍在本机。';
+    filterPhotos();
+    if(staged)return;
     if(JSON.stringify(selections)!==JSON.stringify(current.selections)||
        JSON.stringify(urls)!==JSON.stringify(current.urls)){
       current.urls=urls;
@@ -283,6 +314,17 @@ async function start(){
     report(error);
     return;
   }
+  if(location.hash==='#import'){
+    let links;
+    try {
+      links=sessionStorage.getItem('toolbox-import');
+      sessionStorage.removeItem('toolbox-import');
+    } catch { /* The empty editor still supports manual input. */ }
+    history.replaceState(null,'',location.pathname);
+    edit('new');
+    $('urls').value=links||'';
+    $('urls').dispatchEvent(new Event('input'));
+  }
   const id=new URLSearchParams(location.hash.slice(1)).get('id');
   current=id?batches.find(item=>item.id===id):batches[0];
   list();showLedger(false);
@@ -302,7 +344,7 @@ async function start(){
   }else{
     text('subtitle','Instagram 照片 · 读取后自动保存来源与选择');
     installPhotos();
-    await import('./instagram.js?v=12');
+    await import('./instagram.js?v=13');
   }
 }
 start().catch(error=>{

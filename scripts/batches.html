@@ -6,13 +6,13 @@
   <title>批次工作台 · 轻工具</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/instagram.css?v=12">
-  <link rel="stylesheet" href="/assets/workbench.css">
+  <link rel="stylesheet" href="/assets/workbench.css?v=2">
 </head>
 <body>
 <a class="skip" href="#content">跳至当前批次</a>
 <aside id="rail">
   <a class="brand" href="/"><img src="/favicon.svg" width="32" height="32" alt="">轻工具</a>
-  <button id="create" class="blue" disabled>＋　新建批次</button>
+  <button id="create" class="solid" disabled>＋　新建批次</button>
   <button id="open-tasks" aria-pressed="true">我的批次</button>
   <button id="open-log" aria-pressed="false">导出记录</button>
   <a href="/wechat/">公众号采集与领取</a>
@@ -32,7 +32,7 @@
     <div class="sheet-art" aria-hidden="true"><i></i><i></i><i></i></div>
     <h1>把未完成的工作留在这里</h1>
     <p>给一组照片或文章起个名字。下次回来，继续挑图或归档。</p>
-    <button class="blue" id="first">新建批次</button>
+    <button class="solid" id="first">新建批次</button>
     <a href="/instagram/">只用一次，直接选图</a>
   </div>
   <section id="ledger" hidden><h1>导出记录</h1><p>仅显示工作台中已生成的照片 ZIP。文件是否已保存请在浏览器中确认。</p><div id="records"></div></section>
@@ -48,10 +48,15 @@
       <h2>公众号文章</h2>
       <p>在电脑 Chrome 中打开归档工具，核对链接后开始采集。归档进度与领取状态由扩展记录。</p>
       <ol id="article-list"></ol>
-      <a class="blue" id="go-archive" href="/wechat/">带入公众号归档</a>
+      <a class="solid" id="go-archive" href="/wechat/">带入公众号归档</a>
     </div>
     <div id="photos" hidden>
       <template id="filters">
+        <div id="review-source" hidden>
+          <p id="review-message"></p>
+          <button type="button" class="solid" id="accept-source">替换原清单</button>
+          <button type="button" class="secondary" id="restore-source">恢复原清单</button>
+        </div>
         <div id="view-options" hidden>
           <div class="view-row">
             <input id="query" type="search" aria-label="查找照片" placeholder="查找作者、帖子或序号">
@@ -59,6 +64,7 @@
               <option value="all">全部照片</option><option value="picked">已选</option>
               <option value="left">未选</option><option value="missing">待补存</option>
             </select>
+            <button type="button" id="select-visible" hidden>全选当前结果</button>
             <button type="button" id="compact" aria-pressed="false">列表视图</button>
           </div>
           <p id="visible-count" role="status"></p>
@@ -72,7 +78,7 @@
           <button id="enlarge" aria-label="放大预览"><img id="preview" alt=""></button>
           <strong id="position"></strong>
           <p id="dimensions"></p>
-          <button class="blue" id="toggle"></button>
+          <button class="solid" id="toggle"></button>
           <button id="one">单独保存</button>
         </div>
         <div class="note"><b>仅保存在本机</b><p>重新打开时需要再次读取原帖。能核对身份的照片将恢复上次选择。</p></div>
@@ -91,9 +97,9 @@
     </div>
     <p>名称、有效链接、照片选择和导出记录会保存在此浏览器中。不同平台分别建立批次。</p>
     <p id="problem" role="alert"></p>
-    <div class="actions"><button type="button" class="cancel">取消</button><button type="submit" class="blue" id="confirm">保存到本机</button></div>
+    <div class="actions"><button type="button" class="cancel">取消</button><button type="submit" class="solid" id="confirm">保存到本机</button></div>
   </form>
 </dialog>
 <dialog id="lightbox" aria-label="大图预览"><img id="full" alt=""><button class="cancel">关闭</button></dialog>
-<script type="module" src="/assets/workbench.js"></script>
+<script type="module" src="/assets/workbench.js?v=2"></script>
 </body></html>
