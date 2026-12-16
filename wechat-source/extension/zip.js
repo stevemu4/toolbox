@@ -1,8 +1,11 @@
+import {zip32Usage} from './core.js';
 const table=Uint32Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0;});
 export function crc32(bytes){let n=0xffffffff;for(const b of bytes)n=table[(n^b)&255]^(n>>>8);return (n^0xffffffff)>>>0;}
 function header(size){const bytes=new Uint8Array(size);return {bytes,view:new DataView(bytes.buffer)};}
 export async function makeZip(entries){
   if(entries.length>65535)throw Error('文件数量过多，请分批采集');
+  const size=zip32Usage(entries.map(({filename,blob})=>({filename,bytes:blob.size})));
+  if(size.tooLarge)throw Error('ZIP 超出 4 GB 或文件名过长。原始暂存仍保留，请新建更小的批次采集。');
   const parts=[],central=[];let offset=0,centralSize=0;const encoder=new TextEncoder();const seen=new Set();
   // PNG is already compressed. STORE keeps its original bytes and avoids recompressing large screenshots.
   for(const {filename,blob} of entries){

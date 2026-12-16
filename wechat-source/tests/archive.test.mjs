@@ -82,3 +82,20 @@ test('incomplete latest receipts cannot be replaced by a report-only success',as
  await manager.build(b);
  assert.equal(b.package.status,'ready');
 });
+
+test('ZIP32 preflight counts UTF-8 paths, directory metadata, count and maximum size before reading blobs',async()=>{
+ const {zip32Usage}=await import('../extension/core.js');
+ const filename='图/长图.png';
+ const overhead=22+30+46+new TextEncoder().encode(filename).length*2;
+ const usage=bytes=>zip32Usage([{filename,bytes}]);
+ assert.equal(usage(3).bytes,(await makeZip([{filename,blob:new Blob(['abc'])}])).size);
+ assert.equal(usage(3*1024**3-overhead-1).nearLimit,false);
+ assert.equal(usage(3*1024**3-overhead).nearLimit,true);
+ assert.equal(usage(0xffffffff-overhead).tooLarge,false);
+ assert.equal(usage(0xffffffff-overhead+1).tooLarge,true);
+ assert.equal(zip32Usage(Array(65535).fill({filename,bytes:1})).tooMany,false);
+ assert.equal(zip32Usage(Array(65536).fill({filename,bytes:1})).tooMany,true);
+ let read=false;
+ await assert.rejects(makeZip([{filename,blob:{size:0xffffffff-overhead+1,arrayBuffer:()=>{read=true;}}}]),/4 GB/);
+ assert.equal(read,false);
+});

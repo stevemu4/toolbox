@@ -1,3 +1,4 @@
+import {zip32Usage} from './core.js?v=5';
 import {EXTENSION_ID} from './config.js';
 import {draftStorage, inspectDraft, mergeDrafts, needsAttention, needsRetry, readHandoff} from './workspace.js?v=5';
 
@@ -79,7 +80,9 @@ function updateControls() {
   byId('connection-help').textContent = connectionError || '在运行采集的电脑上安装一次，即可从这里开始存档。';
   byId('reconnect').disabled = !!refreshing || busy;
   byId('count').textContent = '已识别 ' + draft.links.length + ' 篇';
-  byId('input-help').textContent = draft.error || '支持混合文字，自动识别并去重。';
+  byId('input-help').textContent = draft.error || (draft.links.length > 1 ?
+    '每批 ZIP 须小于 4 GiB。长图较多时建议分批，或在设置中关闭额外分段图。' :
+    '支持混合文字，自动识别并去重。');
   draftInput.setAttribute('aria-invalid', String(Boolean(draft.error)));
   byId('copy-links').disabled = !draft.links.length;
   byId('append-handoff').hidden = !handoff;
@@ -111,6 +114,16 @@ function archiveView(batch) {
     'needs-build': '暂存文件等待打包'
   };
   box.append(node('strong', labels[pkg.status] || '正在准备 ZIP'));
+  if (['collecting','building','needs-build'].includes(pkg.status)) {
+    const receipts = batch.jobs.flatMap(job=>job.files || []).concat(batch.reports || [])
+      .filter(file=>file.filename && Number.isFinite(file.bytes));
+    const usage = zip32Usage(receipts);
+    if (usage.nearLimit || usage.tooLarge || usage.tooMany) {
+      const state = usage.tooLarge || usage.tooMany ? '已达到' : '接近';
+      box.append(node('p', '按当前回执估算约 ' + (usage.bytes/1024**3).toFixed(2) + ' GiB，' +
+        state + ' ZIP32 容量或条目限制。可将链接分成小批次重新采集。原暂存会保留。', 'warn'));
+    }
+  }
   if (pkg.bytes) {
     const size = pkg.bytes < 1048576 ? Math.max(1, Math.round(pkg.bytes / 1024)) + ' KB' :
       (pkg.bytes / 1048576).toFixed(1) + ' MB';

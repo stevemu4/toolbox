@@ -82,5 +82,11 @@ test('WeChat runner read lock, upgrade, partial handoff, retry and draft conflic
    assert.equal(await web.evaluate(()=>document.body.scrollWidth),width);
    await web.screenshot({path:testInfo.outputPath('wechat-'+width+'.png'),fullPage:true});
   }
+  await web.evaluate(()=>{
+    batch.package={status:'collecting'};
+    batch.jobs[0].files[0].bytes=3*1024**3;
+    document.getElementById('reconnect').click();
+  });
+  await web.getByText(/接近 ZIP32/).waitFor();
   assert.deepEqual(errors,[]);
 });
