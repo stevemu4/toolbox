@@ -38,3 +38,22 @@ assert.match(nodes.get('riskConclusion').innerHTML,/暂无法计算断货缺口/
 assert.doesNotMatch(nodes.get('heroStats').innerHTML,/已知原料可衔接/);
 for(const n of nodes.values())assert.doesNotMatch(n.innerHTML,/undefined|NaN|Infinity/,'invalid rendered output in '+n.id);
 console.log('PASS: shipped UI initial render, 8/14-day controls, invalid input handling, BOM application, all six ingredients.');
+
+// The card must reflect the current editable BOM rather than the baseline snapshot.
+inputs.push({tagName:'SELECT',dataset:{id:'coffee',key:'group'},value:'milk'});
+function card(){
+  nodes.get('bomForm').events.submit({preventDefault(){}});
+  return nodes.get('materialCards').innerHTML.split('爱护牌咖啡奶</h3>').pop().split('</article>')[0];
+}
+set('coffee','stock','100');set('coffee','sales','2');set('coffee','milkDose','10');set('coffee','yield','100');
+set('coffee','production','7');
+assert.doesNotMatch(card(),/待补/);
+assert.match(nodes.get('stockRows').innerHTML,/2 万杯/);
+for(const [key,empty,full,label] of [['group','unknown','milk','配方用途'],['sales','','2','销售箱规'],['stock','','100','首批备货'],['incoming','','2','来货箱规']]){
+  set('coffee',key,empty);
+  assert.deepEqual([...card().matchAll(/class="pending">([^<]+)/g)].map(m=>m[1]),[label+'待补。']);
+  set('coffee',key,full);
+}
+set('coffee','stock','0');
+assert.doesNotMatch(card(),/待补|Infinity/);
+assert.match(card(),/首批为 0/);

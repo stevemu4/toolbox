@@ -52,9 +52,14 @@ function render(){
     let moq=m.moq===null?'起订量：待补':`起订量 ${number(m.moq)} ${m.id==='coffee'?'件':'来货箱'}`;
     if(m.moq!==null&&m.incoming!==null)moq+=`（${number(m.pack)}${esc(m.unit)} × ${m.incoming}${esc(m.piece)}）`;
     if(m.moqSales!==null)moq+=`<br>= <strong>${number(m.moqSales)} 销售箱</strong>${m.ratio!==null?'，首批的 '+Math.round(m.ratio*100)+'%':''}`;
-    else if(m.moq!==null)moq+='<br><span class="pending">销售箱规 / 首批备货待补，暂不能比较</span>';
+    if(m.moq!==null&&m.stock===0)moq+='<br>首批为 0，无法计算起订量占比';
+    const pending=[];
+    if(m.stock===null)pending.push('首批备货');
+    if(m.sales===null)pending.push('销售箱规');
+    if(m.incoming===null&&m.moq!==null)pending.push('来货箱规');
+    if(m.group==='unknown')pending.push('配方用途');
     const missing=[];if(m.production===null)missing.push('补货生产周期');if(m.transport===null)missing.push('备仓运输周期');
-    return `<article class="material-card"><h3>${esc(m.name)}</h3><p>生产 ${number(m.production)} ${m.production===null?'':'天'} · 运输 ${number(m.transport)} ${m.transport===null?'':'天'} · 到店 ${state.lastMile} 天</p><p>${moq}</p><div class="result ${m.arrival===null?'incomplete':''}">${m.arrival===null?missing.join('、')+'待补':`预计到店 <strong>${m.arrival}</strong><br><strong>${m.gap>0?'断货 '+m.gap+' 天':'不断货'}</strong><br>最晚下单日 <strong>${m.latest}</strong>${m.overdue?'<br><strong>已过最晚下单日</strong>':''}`}</div>${m.ratio>1?'<p class="moq-risk">最低起订量已超过整个首批；若决策日销量一般，二次补货有积压风险。</p>':''}${m.id==='coffee'?'<p class="pending">首批备货、销售箱规及配方用途待补。</p>':''}</article>`;
+    return `<article class="material-card"><h3>${esc(m.name)}</h3><p>生产 ${number(m.production)} ${m.production===null?'':'天'} · 运输 ${number(m.transport)} ${m.transport===null?'':'天'} · 到店 ${state.lastMile} 天</p><p>${moq}</p><div class="result ${m.arrival===null?'incomplete':''}">${m.arrival===null?missing.join('、')+'待补':`预计到店 <strong>${m.arrival}</strong><br><strong>${m.gap>0?'断货 '+m.gap+' 天':'不断货'}</strong><br>最晚下单日 <strong>${m.latest}</strong>${m.overdue?'<br><strong>已过最晚下单日</strong>':''}`}</div>${m.ratio>1?'<p class="moq-risk">最低起订量已超过整个首批；若决策日销量一般，二次补货有积压风险。</p>':''}${pending.length?'<p class="pending">'+pending.join('、')+'待补。</p>':''}</article>`;
   }).join('');
   $('asOf').textContent='状态日期：'+today+'（北京时间） · 本页不调用外部接口，不上传数据。';
 }
