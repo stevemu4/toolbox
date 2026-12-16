@@ -1,26 +1,63 @@
 'use strict';
 
-const $ = id => document.getElementById(id);
+/**
+ * @typedef {{ip: string, region: string, date: string}} Baseline
+ * @typedef {Baseline & {colo: string}} Identity
+ * @typedef {{code: string, title: string, detail: string}} RouteResult
+ * @typedef {{id: string, date: string, mode?: string, label?: string, down: number,
+ *   up: number, ping: number, jitter?: number, bytes?: number, ip?: string, colo?: string,
+ *   region?: string, endIdentity?: Identity | null, route?: RouteResult, baseline?: Baseline | null}} SpeedRecord
+ * @typedef {{name: string, down: number, up: number, seconds: number}} SpeedMode
+ * @typedef {{begin: () => Promise<void>, end: (result: string) => void}} SpeedAnalytics
+ * @typedef {{mode: HTMLSelectElement, reference: HTMLSelectElement, candidate: HTMLSelectElement,
+ *   progress: HTMLProgressElement, label: HTMLInputElement, 'baseline-confirm': HTMLInputElement,
+ *   start: HTMLButtonElement, 'save-baseline': HTMLButtonElement, copy: HTMLButtonElement}} SpeedControls
+ */
+
+/** @template {string} K
+ *  @param {K} id
+ *  @returns {K extends keyof SpeedControls ? SpeedControls[K] : HTMLElement}
+ */
+function $(id) {
+  const element = document.getElementById(id);
+  if (!element) throw Error('缺少测速控件 ' + id);
+  return /** @type {K extends keyof SpeedControls ? SpeedControls[K] : HTMLElement} */ (element);
+}
+
+const sides = /** @type {const} */ (['reference', 'candidate']);
+const analytics = () => /** @type {Window & {toolboxAnalytics?: SpeedAnalytics}} */ (window).toolboxAnalytics;
 const API = 'https://speed.cloudflare.com';
 const KEY = 'vpn-speed-history-v1';
 const BASE_KEY = 'vpn-speed-baseline-v1';
+/** @type {Record<string, SpeedMode>} */
 const modes = {
   light: { name: '省流量', seconds: 4, down: 6e6, up: 2e6 },
   quick: { name: '快速', seconds: 6, down: 40e6, up: 16e6 },
   standard: { name: '标准', seconds: 12, down: 160e6, up: 64e6 },
 };
+/** @type {SpeedRecord[]} */
 let history = [];
+/** @type {Baseline | null} */
 let baseline = null;
+/** @type {AbortController | null} */
 let active = null;
+/** @type {SpeedRecord | null} */
 let latestRecord = null;
 let transferred = 0;
+/** @type {number[]} */
 let graph = [];
 let persistence = true;
+/** @type {SpeedRecord[]} */
 let unsavedRecords = [];
+/** @type {Uint8Array<ArrayBuffer> | null} */
 let uploadPool = null;
+// No pin until the user chooses a pair. A pin that aged out must never silently
+// fall back to another record at the same position.
+/** @type {{ reference: string, candidate: string } | null} */
+let pinnedPair = null;
 
 function makeNonce() {
-  if (globalThis.crypto?.getRandomValues) {
+  if (typeof globalThis.crypto?.getRandomValues === 'function') {
     const bytes = new Uint8Array(16);
     crypto.getRandomValues(bytes);
     return Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
@@ -28,6 +65,7 @@ function makeNonce() {
   return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
 }
 
+/** @param {unknown} ip @returns {ip is string} */
 function validIP(ip) {
   if (typeof ip !== 'string') return false;
   if (ip.includes(':')) {
@@ -37,14 +75,17 @@ function validIP(ip) {
   return /^\d{1,3}(\.\d{1,3}){3}$/.test(ip) && ip.split('.').every(n => Number(n) <= 255);
 }
 
+/** @param {unknown} ip */
 function normalizedIP(ip) {
   if (!validIP(ip)) return '';
   if (!ip.includes(':')) return ip.split('.').map(Number).join('.');
   return new URL('http://[' + ip + ']/').hostname;
 }
 
+/** @param {unknown} a @param {unknown} b */
 function sameIP(a, b) { return validIP(a) && normalizedIP(a) === normalizedIP(b); }
 
+/** @param {string|undefined} code */
 function countryName(code) {
   if (code === 'T1') return '匿名网络（无地区）';
   if (!code || code === 'XX' || !/^[A-Z]{2}$/.test(code)) return '未知';
@@ -52,12 +93,30 @@ function countryName(code) {
   catch { return code; }
 }
 
+/** @returns {SpeedRecord[]} */
 function readHistory() {
   const values = JSON.parse(localStorage.getItem(KEY) || '[]');
-  if (!Array.isArray(values)) return [];
-  return values.filter(row => row && ['down', 'up', 'ping'].every(key => Number.isFinite(row[key]) && row[key] >= 0)).slice(0, 50);
+  if (!Array.isArray(values)) throw Error('历史记录格式异常');
+  /** @type {SpeedRecord[]} */
+  const records = values.filter(row => row && ['down', 'up', 'ping'].every(key => Number.isFinite(row[key]) && row[key] >= 0)).slice(0, 50);
+  // Pre-ID histories get deterministic per-date keys. Persist these only on the
+  // next successful append. Keep the two records distinct even in one millisecond.
+  const ids = new Set(records.map(row => row.id));
+  const seen = new Set();
+  for (const row of records) {
+    if (typeof row.id !== 'string' || !row.id || seen.has(row.id)) {
+      const prefix = ['legacy', Date.parse(row.date) || 0, row.down, row.up, row.ping].join('-') + '-';
+      let n = 1;
+      while (ids.has(prefix + n)) n++;
+      row.id = prefix + n;
+      ids.add(row.id);
+    }
+    seen.add(row.id);
+  }
+  return records;
 }
 
+/** @returns {Baseline | null} */
 function readBaseline() {
   try {
     const saved = JSON.parse(localStorage.getItem(BASE_KEY) || 'null');
@@ -65,6 +124,7 @@ function readBaseline() {
   } catch { return null; }
 }
 
+/** @param {Identity|null} before @param {Identity|null} after @param {Baseline|null} base */
 function classifyRoute(before, after, base) {
   if (!validIP(before?.ip) || !validIP(after?.ip)) {
     return { code: 'unverified', title: '出口信息不完整', detail: '测速前后的出口信息未能完整取得，当前记录仅用于比较速度。' };
@@ -82,11 +142,13 @@ function classifyRoute(before, after, base) {
   return { code: 'different-from-baseline', title: '出口与直连基准不同', detail: '更换网络或运营商分配新的 IP 也会改变出口。请在 VPN 连接记录中核实测速域名走代理。' };
 }
 
+/** @param {Pick<RouteResult,"title"|"detail">} route */
 function showRoute(route) {
   $('route-state').textContent = route.title;
   $('route-detail').textContent = route.detail;
 }
 
+/** @param {Identity|null} before @param {Identity|null} after */
 function showIdentity(before, after, final = false) {
   if (!before && !after) {
     $('exit-ip').textContent = '—';
@@ -94,9 +156,11 @@ function showIdentity(before, after, final = false) {
     $('server-colo').textContent = '—';
     return;
   }
+  /** @param {string} a @param {string} b */
   const range = (a, b) => a === b ? a : a + ' → ' + b;
   if (!final) {
     const only = before || after;
+    if (!only) return;
     $('exit-ip').textContent = only.ip;
     $('exit-region').textContent = countryName(only.region);
     $('server-colo').textContent = only.colo;
@@ -119,7 +183,7 @@ function renderBaseline() {
 }
 
 function saveBaseline() {
-  if ($('save-baseline').disabled) return;
+  if ($('save-baseline').disabled || !latestRecord?.ip || !latestRecord.region) return;
   const data = { ip: latestRecord.ip, region: latestRecord.region, date: latestRecord.date };
   try {
     localStorage.setItem(BASE_KEY, JSON.stringify(data));
@@ -130,14 +194,22 @@ function saveBaseline() {
   } catch { $('baseline-status').textContent = '本地存储不可用，基准未保存。'; }
 }
 
-const fmt = n => Number.isFinite(n) ? n.toFixed(n >= 100 ? 0 : 1) : '—';
-function modeName(h) { return modes[h.mode]?.name || '未记录模式'; }
+/** @param {number | undefined} n */
+const fmt = n => n !== undefined && Number.isFinite(n) ? n.toFixed(n >= 100 ? 0 : 1) : '—';
+/** @param {SpeedRecord} h */
+function modeName(h) { return modes[h.mode || '']?.name || '未记录模式'; }
+/** @param {SpeedRecord} h */
 function timeLabel(h) {
   return Number.isFinite(Date.parse(h.date))
-    ? new Date(h.date).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    ? new Date(h.date).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
     : '时间未知';
 }
 
+/** @template {keyof HTMLElementTagNameMap} K
+ *  @param {K} tag
+ *  @param {string} [content]
+ *  @param {string} [className]
+ */
 function node(tag, content, className) {
   const el = document.createElement(tag);
   if (content !== undefined) el.textContent = content;
@@ -145,13 +217,14 @@ function node(tag, content, className) {
   return el;
 }
 
+/** @param {SpeedRecord} h */
 function historyEntry(h) {
   const entry = node('details', undefined, 'history-entry panel');
   const summary = node('summary');
   const title = node('span', h.label || '未备注线路', 'history-name');
   title.append(node('small', timeLabel(h) + ' · ' + modeName(h)));
   summary.append(title);
-  for (const [label, value] of [['下载 Mbps', h.down], ['上传 Mbps', h.up], ['延迟 ms', h.ping]]) {
+  for (const [label, value] of /** @type {const} */ ([['下载 Mbps', h.down], ['上传 Mbps', h.up], ['延迟 ms', h.ping]])) {
     const cell = node('span', fmt(value), 'history-number');
     cell.append(node('small', label));
     summary.append(cell);
@@ -171,73 +244,117 @@ function historyEntry(h) {
   return entry;
 }
 
+function selectedRecords() {
+  if (history.length < 2) return history;
+  return sides.map(id => history.find(row => row.id === $(id).value));
+}
+
+/** @param {SpeedRecord} base @param {SpeedRecord} other */
+function comparisonLimits(base, other) {
+  const warnings = [];
+  for (const [side, h] of /** @type {const} */ ([['参照', base], ['对比', other]])) {
+    if (!validIP(h.ip)) warnings.push(side + '记录开始出口未取得');
+    if (!validIP(h.endIdentity?.ip)) warnings.push(side + '记录结束出口未复核');
+    else if (validIP(h.ip) && !sameIP(h.ip, h.endIdentity.ip)) warnings.push(side + '记录测试中出口改变');
+  }
+  if (!base.mode || !Object.prototype.hasOwnProperty.call(modes, base.mode) || base.mode !== other.mode) warnings.push('测试模式未能匹配');
+  const sameColo = base.colo && base.colo !== '未知' && base.colo === other.colo
+    && base.endIdentity?.colo === base.colo && other.endIdentity?.colo === other.colo;
+  if (!sameColo) warnings.push('测速机房未能匹配或未复核');
+  return warnings.join('，');
+}
+
 function compareHistory() {
-  const base = history[Number($('reference').value)];
-  const other = history[Number($('candidate').value)];
+  const [base, other] = selectedRecords();
   const host = $('comparison-result');
   host.replaceChildren();
   $('comparison-note').textContent = '';
-  if (!base || !other) return;
+  for (const [id, row] of /** @type {const} */ ([['reference', base], ['candidate', other]])) {
+    $(id + '-summary').textContent = row
+      ? [row.label || '未备注', modeName(row), row.colo || '机房未知', '↓ ' + fmt(row.down) + ' Mbps'].join(' · ')
+      : '';
+  }
+  $('copy-status').textContent = '';
+  $('copy').disabled = !base || !other || base === other;
+  $('recent-pair').hidden = !pinnedPair;
+  if (!base || !other) {
+    host.textContent = '所选记录已不在最近 50 条中，请重新选择。';
+    return;
+  }
   if (base === other) {
     host.textContent = '请选择两条不同的记录。';
     return;
   }
-  for (const [key, title, unit] of [['down', '下载', 'Mbps'], ['up', '上传', 'Mbps'], ['ping', '延迟', 'ms']]) {
+  for (const [key, title, unit] of /** @type {const} */ ([['down', '下载', 'Mbps'], ['up', '上传', 'Mbps'], ['ping', '延迟', 'ms']])) {
     const diff = Number((other[key] - base[key]).toFixed(1));
     const cell = node('span', title);
     cell.append(node('strong', (diff > 0 ? '+' : '') + diff + ' ' + unit));
     host.append(cell);
   }
-  const comparable = modes[base.mode] && base.mode === other.mode && base.colo && base.colo !== '未知' && base.colo === other.colo
-    && (!base.endIdentity?.colo || base.endIdentity.colo === base.colo) && (!other.endIdentity?.colo || other.endIdentity.colo === other.colo);
-  $('comparison-note').textContent = comparable
-    ? '显示对比记录减去参照记录的差值。延迟下降表示响应更快。'
-    : '差值为对比记录减去参照记录。测试模式或机房未能匹配，比较时请一并考虑。';
+  const limits = comparisonLimits(base, other);
+  $('comparison-note').textContent = limits
+    ? '差值为对比记录减去参照记录。' + limits + '，仅供参考。'
+    : '显示对比记录减去参照记录的差值。延迟下降表示响应更快。';
+  $('comparison-note').classList.toggle('caution', Boolean(limits));
+}
+
+function renderComparison() {
+  for (const id of sides) {
+    const select = $(id);
+    const choice = pinnedPair ? pinnedPair[id] : history[id === 'reference' ? 1 : 0].id;
+    select.replaceChildren();
+    const missing = !history.some(row => row.id === choice);
+    if (missing) {
+      const prompt = node('option', '请重新选择');
+      prompt.value = '';
+      prompt.disabled = true;
+      select.append(prompt);
+    }
+    history.forEach((h, i) => {
+      const option = node('option', (i + 1) + '. ' + timeLabel(h) + ' · ' + (h.label || '未备注'));
+      option.value = h.id;
+      select.append(option);
+    });
+    select.value = missing ? '' : choice;
+  }
+  compareHistory();
 }
 
 function render() {
   const host = $('history');
   host.replaceChildren();
+  $('copy-status').textContent = '';
   $('copy').disabled = !history.length;
+  $('copy').textContent = history.length >= 2 ? '复制所选两条摘要' : '复制本次摘要';
+  $('share-row').hidden = !history.length;
+  $('copy-all').textContent = '复制全部 ' + history.length + ' 条完整记录';
   $('comparison').hidden = history.length < 2;
+  if (history.length < 2 && pinnedPair) {
+    pinnedPair = null;
+    $('copy-status').textContent = '所选记录已不在当前历史中，待有两条记录后再比较。';
+  }
   if (!history.length) {
     host.append(node('div', '完成一次测速后，可在这里查看记录。积累两条即可比较。', 'empty'));
     return;
   }
   for (const h of history) host.append(historyEntry(h));
-  if (history.length >= 2) {
-    const refVal = $('reference').value;
-    const candVal = $('candidate').value;
-    const prevRef = refVal !== '' ? history[Number(refVal)]?.date : null;
-    const prevCand = candVal !== '' ? history[Number(candVal)]?.date : null;
-    const keepSelection = prevRef && prevCand && prevRef !== prevCand;
-    for (const id of ['reference', 'candidate']) {
-      const select = $(id);
-      const savedDate = keepSelection ? (id === 'reference' ? prevRef : prevCand) : null;
-      select.replaceChildren();
-      history.forEach((h, i) => {
-        const option = node('option', timeLabel(h) + ' · ' + (h.label || '未备注') + ' · ' + modeName(h));
-        option.value = String(i);
-        select.append(option);
-      });
-      const restoredIndex = savedDate ? history.findIndex(h => h.date === savedDate) : -1;
-      select.value = restoredIndex >= 0 ? String(restoredIndex) : (id === 'reference' ? '1' : '0');
-    }
-    compareHistory();
-  }
+  if (history.length >= 2) renderComparison();
 }
 
+/** @param {string} message */
 function status(message, error = false) {
   $('status').textContent = message;
   $('status').classList.toggle('error', error);
 }
 
+/** @param {number} n */
 function progress(n) {
   const amount = Math.max(0, Math.min(100, Math.round(n)));
   $('progress').value = amount;
   $('progress-value').textContent = amount + '%';
 }
 
+/** @param {number} speed */
 function plot(speed) {
   graph.push(speed);
   if (graph.length > 90) graph.shift();
@@ -251,16 +368,19 @@ function plot(speed) {
   $('trace').setAttribute('d', points.join(' '));
 }
 
+/** @param {number} n */
 function traffic(n) {
   transferred += n;
   $('traffic').textContent = '已完成 ' + (transferred / 1e6).toFixed(1) + ' MB';
 }
 
+/** @param {string} kind @param {number} mbps */
 function metric(kind, mbps) {
   $(kind).textContent = fmt(mbps);
   $(kind + '-sub').textContent = fmt(mbps / 8) + ' MB/s';
 }
 
+/** @param {string} path @param {AbortSignal} signal @param {RequestInit} [options] */
 async function request(path, signal, options = {}) {
   const controller = new AbortController();
   const abort = () => controller.abort();
@@ -283,17 +403,20 @@ async function request(path, signal, options = {}) {
   }
 }
 
+/** @param {AbortSignal} signal */
 async function readIdentity(signal) {
   try {
     const result = await request('/cdn-cgi/trace?nonce=' + makeNonce(), signal);
     const fields = new URLSearchParams(new TextDecoder().decode(result.body).trim().replace(/\r?\n/g, '&'));
-    return { ip: validIP(fields.get('ip')) ? fields.get('ip') : '未知', region: fields.get('loc') || '未知', colo: fields.get('colo') || '未知', date: new Date().toISOString() };
+    const ip = fields.get('ip');
+    return { ip: validIP(ip) ? ip : '未知', region: fields.get('loc') || '未知', colo: fields.get('colo') || '未知', date: new Date().toISOString() };
   } catch (e) {
     if (signal.aborted) throw e;
     return null;
   }
 }
 
+/** @param {number} n */
 function randomData(n) {
   // Reuse a single pre-filled random buffer so upload timing is not skewed by main-thread CSPRNG work.
   if (!uploadPool || uploadPool.byteLength < n) {
@@ -307,6 +430,7 @@ function randomData(n) {
   return uploadPool.subarray(0, n);
 }
 
+/** @param {'down'|'up'} kind @param {SpeedMode} mode @param {AbortSignal} ownerSignal */
 async function bandwidth(kind, mode, ownerSignal) {
   const upload = kind === 'up';
   const cap = mode[kind];
@@ -317,6 +441,8 @@ async function bandwidth(kind, mode, ownerSignal) {
   let phaseExpired = false;
   const phaseTimer = setTimeout(() => { phaseExpired = true; phase.abort(); }, Math.round(mode.seconds * 1000) + 2500);
   graph = [];
+  $('chart-label').textContent = (upload ? '上传' : '下载') + ' · 本阶段累计平均速率（Mbps）';
+  $('chart-detail').hidden = false;
   $('trace').setAttribute('d', '');
   const start = performance.now();
   let allocated = 0, completed = 0, chunk = 256000;
@@ -370,6 +496,7 @@ async function bandwidth(kind, mode, ownerSignal) {
   }
 }
 
+/** @param {boolean} running */
 function setRunning(running) {
   $('start').disabled = running;
   $('start').hidden = running;
@@ -379,12 +506,19 @@ function setRunning(running) {
   renderBaseline();
 }
 
+/** @param {SpeedRecord} record */
 async function remember(record) {
   function write() {
     try {
       const current = readHistory();
       history = [record, ...unsavedRecords, ...current].slice(0, 50);
-    } catch { history = [record, ...history].slice(0, 50); }
+    } catch {
+      // A broken read is not an empty history. Preserve the existing store.
+      history = [record, ...history].slice(0, 50);
+      persistence = false;
+      unsavedRecords = [record, ...unsavedRecords].slice(0, 50);
+      return;
+    }
     try {
       localStorage.setItem(KEY, JSON.stringify(history));
       persistence = true;
@@ -424,19 +558,22 @@ async function start() {
   progress(0);
   transferred = 0;
   traffic(0);
+  $('chart-label').textContent = '等待传输采样';
+  $('chart-detail').hidden = true;
   $('trace').setAttribute('d', '');
   $('copy-status').textContent = '';
   for (const id of ['down', 'up', 'ping']) { $(id).textContent = '—'; $(id + '-sub').textContent = '等待测量'; }
   $('meta').textContent = '测速目标为 speed.cloudflare.com。';
   status('正在连接测速服务…');
   try {
-    try { await window.toolboxAnalytics?.begin(); } catch { /* Measuring does not require analytics. */ }
+    try { await analytics()?.begin(); } catch { /* Measuring does not require analytics. */ }
     if (signal.aborted) throw new DOMException('测速已停止', 'AbortError');
     const before = await readIdentity(signal);
     showIdentity(before, null);
     status('1 / 3　测量请求延迟');
     const latencyRequest = () => request('/__down?bytes=0&nonce=' + makeNonce(), signal);
     await latencyRequest();
+    /** @type {number[]} */
     const latencies = [];
     for (let i = 0; i < 5; i++) {
       latencies.push((await latencyRequest()).ms);
@@ -457,7 +594,7 @@ async function start() {
     showRoute(route);
     showIdentity(before, after, true);
     const record = {
-      date: new Date().toISOString(), mode: modeKey, label, down, up, ping, jitter,
+      id: makeNonce(), date: new Date().toISOString(), mode: modeKey, label, down, up, ping, jitter,
       colo: before?.colo || '未知', ip: before?.ip || '未知', region: before?.region || '未知',
       bytes: transferred, endIdentity: after, route, baseline: testBaseline,
     };
@@ -466,13 +603,14 @@ async function start() {
     render();
     progress(100);
     outcome = 'complete';
+    $('chart-label').textContent = '上传阶段已完成 · 累计平均速率（Mbps）';
     status(persistence ? '测速完成，已保存到本机' : '测速完成，请复制记录保存');
     $('meta').textContent = persistence ? '记录已加入下方测速记录。' : '本地存储不可用，关闭页面前请复制记录。';
   } catch (e) {
     if (signal.aborted && !expired) outcome = 'cancel';
     showRoute({ title: '本次测试未完成', detail: '已取得的出口信息仅对应查询当时的连接。' });
     if (outcome === 'cancel') status('测速已停止，未保存完整结果。');
-    else status(expired ? '测速超过 90 秒，请检查线路后重试。' : '测速未完成：' + (e.message || '请检查网络连接'), true);
+    else status(expired ? '测速超过 90 秒，请检查线路后重试。' : '测速未完成：' + (e instanceof Error && e.message || '请检查网络连接'), true);
     $('meta').textContent = '当前数据为部分测量，未计入历史。已完成流量不含失败或中止的请求。';
   } finally {
     clearTimeout(runTimer);
@@ -481,22 +619,41 @@ async function start() {
     setRunning(false);
     if (returnFocus) $('start').focus();
     $('start').textContent = '再测一次';
-    try { window.toolboxAnalytics?.end(outcome); } catch { /* Keep controls available. */ }
+    try { analytics()?.end(outcome); } catch { /* Keep controls available. */ }
   }
 }
 
+/** @param {unknown} value */
 function exportCell(value) {
   const text = String(value ?? '').replace(/[\t\r\n]/g, ' ');
   return /^\s*[=+@-]/.test(text) ? "'" + text : text;
 }
 
-async function copyHistory() {
+function fullHistoryText() {
   const rows = history.map(h => [
     h.date, h.mode, h.label, fmt(h.down), fmt(h.up), fmt(h.ping), h.colo, h.ip,
     h.endIdentity?.ip || '未复核', countryName(h.region), h.route?.title || '旧记录 · 路径未验证',
     h.baseline?.ip || '', h.baseline?.date || '',
   ].map(exportCell).join('\t'));
-  const text = ['时间\t模式\t节点备注\t下载Mbps\t上传Mbps\t延迟ms\t测速机房\t开始出口IP\t结束出口IP\t出口国家地区估计\t连接判断\t基准IP\t基准日期', ...rows].join('\n');
+  return ['时间\t模式\t节点备注\t下载Mbps\t上传Mbps\t延迟ms\t测速机房\t开始出口IP\t结束出口IP\t出口国家地区估计\t连接判断\t基准IP\t基准日期', ...rows].join('\n');
+}
+
+/** @param {SpeedRecord[]} records */
+function summaryText(records) {
+  const limits = records.length === 2 ? comparisonLimits(records[0], records[1]) : '';
+  const rows = records.map((h, i) => [
+    records.length === 1 ? '本次' : i ? '对比' : '参照',
+    modeName(h), fmt(h.down), fmt(h.up), fmt(h.ping),
+    limits || (validIP(h.ip) && sameIP(h.ip, h.endIdentity?.ip) ? '前后出口一致' : '前后出口不同或未复核'),
+  ].map(exportCell).join('\t'));
+  return ['测速摘要\t模式\t下载Mbps\t上传Mbps\t延迟ms\t比较说明', ...rows].join('\n');
+}
+
+async function copyHistory(full = false) {
+  const records = full ? history : selectedRecords().filter(h => h !== undefined);
+  if (!records.length) return;
+  if (!full && history.length >= 2 && (records.length !== 2 || records[0] === records[1])) return;
+  const text = full ? fullHistoryText() : summaryText(records);
   try {
     if (!navigator.clipboard?.writeText) throw Error('clipboard');
     await navigator.clipboard.writeText(text);
@@ -512,9 +669,9 @@ async function copyHistory() {
     } catch {
       $('copy-status').textContent = '当前浏览器禁止自动复制，可展开记录后选中内容复制。';
       return;
-    } finally { field.remove(); $('copy').focus(); }
+    } finally { field.remove(); $(full ? 'copy-all' : 'copy').focus(); }
   }
-  $('copy-status').textContent = '已复制 ' + history.length + ' 条记录，可粘贴到表格或备忘录。';
+  $('copy-status').textContent = '已复制 ' + records.length + (full ? ' 条完整记录，包含 IP 和备注。' : ' 条摘要，已隐藏 IP、直连基准、备注和时间。');
 }
 
 function showMode() {
@@ -525,10 +682,19 @@ function showMode() {
 $('settings').addEventListener('submit', event => { event.preventDefault(); start(); });
 $('stop').addEventListener('click', () => active?.abort());
 $('mode').addEventListener('change', showMode);
-$('copy').addEventListener('click', copyHistory);
+$('copy').addEventListener('click', () => copyHistory());
+$('copy-all').addEventListener('click', () => copyHistory(true));
 $('baseline-confirm').addEventListener('change', renderBaseline);
 $('save-baseline').addEventListener('click', saveBaseline);
-for (const id of ['reference', 'candidate']) $(id).addEventListener('change', compareHistory);
+for (const id of sides) $(id).addEventListener('change', () => {
+  pinnedPair = { reference: $('reference').value, candidate: $('candidate').value };
+  compareHistory();
+});
+$('recent-pair').addEventListener('click', () => {
+  pinnedPair = null;
+  renderComparison();
+  $('reference').focus();
+});
 window.addEventListener('pagehide', () => active?.abort());
 window.addEventListener('storage', e => {
   if (e.key === BASE_KEY || e.key === null) { baseline = readBaseline(); renderBaseline(); }

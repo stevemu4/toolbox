@@ -8,12 +8,13 @@ const script = fs.readFileSync('public/assets/network.js', 'utf8');
 const ip = '203.0.113.8', other = '198.51.100.7';
 
 function make(fetcher, store = new Map(), storage = {}) {
-  const nodes = new Map();
+  const nodes = new Map(), listeners = {};
   function element() {
     return {
       value: '', checked: false, textContent: '', style: {}, classList: { toggle() {} },
       children: [], setAttribute() {}, replaceChildren() { this.children = []; this.textContent = ''; },
-      append(...children) { this.children.push(...children); }, addEventListener() {}, remove() {}, select() {},
+      append(...children) { this.children.push(...children); }, remove() {}, select() {}, focus() {},
+      on: {}, addEventListener(name, callback) { this.on[name] = callback; },
     };
   }
   const doc = {
@@ -22,7 +23,7 @@ function make(fetcher, store = new Map(), storage = {}) {
   };
   doc.getElementById('mode').value = 'quick';
   const context = vm.createContext({
-    window: { addEventListener() {} }, document: doc,
+    window: { addEventListener(name, callback) { listeners[name] = callback; } }, document: doc,
     localStorage: { getItem: k => store.get(k), setItem: (k, v) => store.set(k, v), ...storage },
     fetch: fetcher, performance, crypto, TextDecoder, Uint8Array, AbortController,
     DOMException, URL, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval,
@@ -30,7 +31,7 @@ function make(fetcher, store = new Map(), storage = {}) {
   vm.runInContext(script, context);
   const events = [];
   context.window.toolboxAnalytics = { async begin() { events.push('start'); }, end(value) { events.push(value); } };
-  return { context, store, nodes, events, eval: s => vm.runInContext(s, context), run: () => vm.runInContext('start()', context) };
+  return { context, store, nodes, events, listeners, eval: s => vm.runInContext(s, context), run: () => vm.runInContext('start()', context) };
 }
 
 function mock({ first = ip, last = first, missing = 0, upload = 'valid' } = {}) {
@@ -124,7 +125,7 @@ test('省流量模式限制有效载荷为 8 MB，缺失的旧模式不会被标
   assert.equal(t.eval('modeName(history[1])'), '未记录模式');
   assert.equal(t.nodes.get('comparison').hidden, false);
   assert.match(t.nodes.get('comparison-note').textContent, /未能匹配/);
-  t.nodes.get('reference').value = '0';
+  t.nodes.get('reference').value = t.nodes.get('candidate').value;
   t.eval('compareHistory()');
   assert.match(t.nodes.get('comparison-result').textContent, /不同的记录/);
 });
@@ -145,4 +146,112 @@ test('并行标签页完成的记录与写满本机后的临时记录均可保�
 test('本机独立 HTML 版与线上源码一致，不含遥测脚本', () => {
   execFileSync(process.execPath, ['utilities/connection-speed/build.mjs', '--check']);
   assert.doesNotMatch(fs.readFileSync('utilities/connection-speed/index.html', 'utf8'), /src="\/assets\/analytics\.js/);
+});
+
+const speedKey = 'vpn-speed-history-v1';
+function legacy(label, down) {
+  return {
+    date: '2026-01-02T03:04:05.000Z', label, down, up: 10, ping: 38, mode: 'light',
+    colo: 'NRT', ip, endIdentity: { ip, colo: 'NRT' }, baseline: { ip: other },
+  };
+}
+
+test('同毫秒记录手选后跨页插入、本页重测均保持原比较，超出 50 条时要求重选', async () => {
+  const rows = [legacy('C', 100), legacy('B', 60), legacy('A', 10)];
+  const store = new Map([[speedKey, JSON.stringify(rows)]]);
+  const a = make(mock(), store), b = make(mock(), store);
+  const reference = a.nodes.get('reference'), candidate = a.nodes.get('candidate');
+  assert.equal(new Set(reference.children.map(o => o.value)).size, 3);
+  assert.equal(store.get(speedKey), JSON.stringify(rows), '旧数据首次读取不触发写入');
+  reference.value = reference.children[2].value;
+  reference.on.change();
+  const ids = [reference.value, candidate.value];
+  function check() {
+    assert.deepEqual([reference.value, candidate.value], ids);
+    assert.equal(a.eval('selectedRecords().map(h => h.label).join()'), 'A,C');
+    assert.equal(a.nodes.get('comparison-result').children[0].children[0].textContent, '+90 Mbps');
+  }
+  check();
+  b.nodes.get('mode').value = a.nodes.get('mode').value = 'light';
+  await b.run();
+  a.listeners.storage({ key: speedKey });
+  check();
+  await a.run();
+  check();
+  const saved = JSON.parse(store.get(speedKey));
+  assert.equal(new Set(saved.map(h => h.id)).size, 5);
+  const newer = Array.from({ length: 46 }, (_, i) => ({ ...legacy('new', 20), id: 'new-' + i }));
+  store.set(speedKey, JSON.stringify([...newer, ...saved].slice(0, 50)));
+  a.listeners.storage({ key: speedKey });
+  assert.equal(reference.value, '');
+  assert.equal(candidate.value, ids[1]);
+  assert.match(a.nodes.get('comparison-result').textContent, /重新选择/);
+  assert.equal(a.nodes.get('copy').disabled, true);
+  a.nodes.get('recent-pair').on.click();
+  assert.equal(reference.value, 'new-1');
+  assert.equal(candidate.value, 'new-0');
+});
+
+test('双侧出口和机房按该轮核验，跨线路但各自稳定时允许比较', () => {
+  const limits = make(mock()).eval('comparisonLimits');
+  const a = legacy('A', 10), b = legacy('B', 20);
+  b.ip = b.endIdentity.ip = other;
+  assert.equal(limits(a, b), '');
+  a.endIdentity.ip = other;
+  assert.match(limits(a, b), /参照记录测试中出口改变/);
+  b.endIdentity = null;
+  assert.match(limits(a, b), /对比记录结束出口未复核/);
+  assert.match(limits(a, b), /机房/);
+  b.endIdentity = { ip: other, colo: 'HKG' };
+  b.mode = 'standard';
+  assert.match(limits(a, b), /模式.*机房/);
+});
+
+test('摘要仅含所选两条和限制，完整导出保留全列并处理危险单元格，拒绝复制不报成功', async () => {
+  const rows = [legacy('=secret', 91), legacy('B-secret', 60), legacy('A-secret', 10)];
+  rows[2].endIdentity = null;
+  const t = make(mock(), new Map([[speedKey, JSON.stringify(rows)]]));
+  let text;
+  t.context.navigator = { clipboard: { async writeText(value) { text = value; } } };
+  const reference = t.nodes.get('reference');
+  reference.value = reference.children[2].value;
+  reference.on.change();
+  await t.nodes.get('copy').on.click({ type: 'click' });
+  assert.equal(text.split('\n').length, 3);
+  assert.match(text, /参照\t省流量\t10\.0/);
+  assert.match(text, /对比\t省流量\t91\.0/);
+  assert.match(text, /结束出口未复核/);
+  assert.doesNotMatch(text, /secret|2026|203\.0|198\.51|60\.0|基准|NRT/);
+  await t.nodes.get('copy-all').on.click();
+  assert.equal(text.split('\n').length, 4);
+  assert(text.split('\n').every(row => row.split('\t').length === 13));
+  assert(text.includes(ip) && text.includes(other) && text.includes("'=secret"));
+  t.context.navigator.clipboard.writeText = async () => { throw Error('denied'); };
+  t.context.document.execCommand = () => false;
+  await t.nodes.get('copy').on.click();
+  assert.match(t.nodes.get('copy-status').textContent, /禁止自动复制/);
+});
+
+test('历史首读异常时只在本页暂存，恢复后追加，单条摘要与上传图例正确', async () => {
+  const previous = JSON.stringify([legacy('A', 10)]);
+  const store = new Map([[speedKey, previous]]);
+  let blocked = true;
+  const t = make(mock(), store, { getItem(key) {
+    if (key === speedKey && blocked) throw Error('read failed');
+    return store.get(key);
+  } });
+  t.nodes.get('mode').value = 'light';
+  await t.run();
+  assert.equal(store.get(speedKey), previous);
+  assert.match(t.nodes.get('chart-label').textContent, /上传阶段已完成.*累计平均.*Mbps/);
+  assert.match(t.nodes.get('copy').textContent, /本次摘要/);
+  let text;
+  t.context.navigator = { clipboard: { async writeText(value) { text = value; } } };
+  await t.nodes.get('copy').on.click();
+  assert.equal(text.split('\n').length, 2);
+  assert.doesNotMatch(text, /203\.0|198\.51/);
+  blocked = false;
+  await t.run();
+  assert.equal(JSON.parse(store.get(speedKey)).length, 3);
+  assert.equal(t.eval('history[2].label'), 'A');
 });

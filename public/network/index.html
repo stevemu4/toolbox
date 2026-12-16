@@ -7,9 +7,9 @@
   <title>网络测速 · 轻工具</title>
   <meta name="description" content="测量当前设备的下载、上传和请求延迟，记录不同线路的表现。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/network.css?v=4">
+  <link rel="stylesheet" href="/assets/network.css?v=5">
   <script defer src="/assets/analytics.js?v=4"></script>
-  <script defer src="/assets/network.js?v=4"></script>
+  <script defer src="/assets/network.js?v=5"></script>
 </head>
 <body>
   <a class="skip" href="#measurement">跳到测速</a>
@@ -50,6 +50,10 @@
           <div class="metric"><span class="label">↑ 上传 <em>Up</em></span><strong id="up">—</strong><span class="unit">Mbps</span><small id="up-sub">平均发送速率</small></div>
           <div class="metric"><span class="label">↔ 延迟 <em>HTTPS RTT</em></span><strong id="ping">—</strong><span class="unit">ms</span><small id="ping-sub">HTTPS 往返时间</small></div>
         </div>
+        <div class="chart-key">
+          <span id="chart-label">下载与上传分阶段绘制</span>
+          <span id="chart-detail" hidden>按更新顺序排列 · 纵轴自动缩放</span>
+        </div>
         <div class="chart" aria-hidden="true">
           <svg viewBox="0 0 900 84" preserveAspectRatio="none">
             <defs><linearGradient id="trace-fade" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="900" y2="0"><stop offset="0" stop-color="#ff4f00" stop-opacity=".25"/><stop offset="1" stop-color="#ff4f00"/></linearGradient></defs>
@@ -66,20 +70,33 @@
     <section class="history-section" aria-labelledby="history-title">
       <div class="section-head">
         <div><h2 id="history-title"><span class="step" aria-hidden="true">B</span>测速记录</h2><p>最近 50 条完整结果保存在此浏览器。</p></div>
-        <button type="button" class="secondary" id="copy" disabled>复制记录</button>
       </div>
       <div id="comparison" class="compare panel" hidden>
-        <h3>比较两次测速</h3>
+        <div class="compare-head">
+          <h3>比较两次测速</h3>
+          <button type="button" id="recent-pair" hidden>改用最近两次</button>
+        </div>
         <div class="compare-controls">
-          <label>参照记录 <select id="reference"></select></label>
+          <label>参照记录 <select id="reference" aria-describedby="reference-summary"></select><span aria-hidden="true" id="reference-summary"></span></label>
           <span aria-hidden="true">→</span>
-          <label>对比记录 <select id="candidate"></select></label>
+          <label>对比记录 <select id="candidate" aria-describedby="candidate-summary"></select><span aria-hidden="true" id="candidate-summary"></span></label>
         </div>
         <div id="comparison-result" class="comparison-result" aria-live="polite"></div>
         <p id="comparison-note"></p>
       </div>
-      <div id="history"></div>
+      <div class="share-row" id="share-row" hidden>
+        <div>
+          <button type="button" class="secondary" id="copy" aria-describedby="copy-scope" disabled>复制本次摘要</button>
+          <p id="copy-scope">不含 IP、直连基准、备注和时间。</p>
+        </div>
+        <details id="full-export">
+          <summary>完整导出</summary>
+          <p id="full-scope">包含全部记录的起止 IP、直连基准、备注和精确时间。仅在需要完整备份时复制。</p>
+          <button type="button" class="secondary" id="copy-all" aria-describedby="full-scope">复制全部完整记录</button>
+        </details>
+      </div>
       <p id="copy-status" role="status"></p>
+      <div id="history"></div>
     </section>
 
     <section class="route panel" aria-labelledby="route-title">
@@ -101,6 +118,7 @@
     <details class="help panel">
       <summary>测速方法与结果说明</summary>
       <p>延迟取预热后五次 HTTPS 往返时间的中位数，包含服务处理时间。下载和上传依次进行，每阶段用两个并发请求，以成功传输的字节数除以总耗时。Mbps 除以 8 即为 MB/s。</p>
+      <p>曲线显示当前阶段已完成传输量除以该阶段已用时间。每批传输完成或计时器更新时采样，横向间距不等于经过的时间。只保留最近 90 个点，切换到上传时重新绘制。</p>
       <p>测速载荷受所选模式限制，协议开销另计。计量网络可选省流量模式。停止、超时或失败的测试不写入历史。比较时尽量保持模式、机房及其他网络活动一致。</p>
       <p>出口地区来自 Cloudflare 的 IP 定位。测速机房是接收请求的数据中心。切换 Wi-Fi、热点或运营商也可能改变出口 IP，更换网络后应重新设置直连基准。</p>
     </details>
