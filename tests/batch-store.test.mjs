@@ -25,3 +25,11 @@ test('photo restoration ignores expiring parameters but refuses a changed pictur
     assert.equal(findChoice(choices,{...choices[0],...change}),undefined);
   }
 });
+
+test('a failed mixed import never leaves only its first entry',async()=>{
+  const {createBatches}=await import('../public/assets/batch-store.js');
+  const before=await listBatches();
+  const item=draft('一次提交','photos',['https://www.instagram.com/p/Sample/']);
+  await assert.rejects(createBatches([item,item]));
+  assert.deepEqual(await listBatches(),before);
+});

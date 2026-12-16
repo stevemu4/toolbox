@@ -35,6 +35,7 @@
       </aside>
       <section class="card compose" aria-labelledby="create-title">
         <header class="card-head"><h2 id="create-title">新建存档</h2><span class="subtle">每批最多 100 篇</span></header>
+        <div id="import-batch" hidden role="status"></div>
         <label for="links">文章链接</label>
         <textarea id="links" placeholder="粘贴公众号文章链接，可一次粘贴多行" spellcheck="false" aria-describedby="count input-help"></textarea>
         <div class="input-meta"><span id="count" aria-live="polite">已识别 0 篇</span><button type="button" class="text" id="copy-links" disabled>复制有效链接</button></div>
@@ -95,5 +96,6 @@
   </main>
   <footer><span>轻工具 <i>/</i> 公众号推文存档</span><a href="/privacy/">隐私说明</a></footer>
   <script type="module" src="app.js?v=5"></script>
+<script type="module" src="/assets/bring-articles.js"></script>
 </body>
 </html>

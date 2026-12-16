@@ -103,4 +103,21 @@ execFileSync(
 );
 await checkDesignTokens();
 checkNoOrphans();
+
+
+// Keep the live downloader controls identical in quick and batch modes.
+const [template, page] = await Promise.all(['scripts/batches.html', 'public/instagram/index.html']
+  .map(file => readFile(join(root, file), 'utf8')));
+const from = page.indexOf('<div class="workspace">');
+const to = page.indexOf('<details class="instructions">',from);
+if(from < 0 || to < from || template.split('<!-- PHOTO_WORKSPACE -->').length !== 2)
+  throw Error('Cannot locate downloader controls for workbench');
+const target = join(root, 'public/batches/index.html');
+const html = template.replace('<!-- PHOTO_WORKSPACE -->', () => page.slice(from,to).trimEnd());
+if(check) {
+  if(await readFile(target,'utf8') !== html) throw Error('Out of sync: batch workspace. Run npm run sync.');
+} else {
+  await mkdir(dirname(target), {recursive:true});
+  await writeFile(target,html);
+}
 console.log(check ? 'All synchronized assets and design tokens verified.' : 'Synchronized WeChat web/extension ZIP and standalone speed test.');

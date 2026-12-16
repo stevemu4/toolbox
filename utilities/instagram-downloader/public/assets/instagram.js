@@ -3,6 +3,7 @@ import {instagramAnalytics as analytics} from './instagram-analytics.js?v=5';
 import {zipPhotos} from './photo-zip.js';
 
 const $ = id => document.getElementById(id);
+const desk = document.querySelector?.("#photos");
 const objectURLs = new Set();
 let batch = [];
 let controller = null;
@@ -57,6 +58,7 @@ function syncActions() {
     button.disabled = busy || imageWait > 0;
   }
   if (imageWait) $('download').textContent = `下载暂停（${imageWait}s）`;
+  desk?.sync?.(batch, phase);
   if (!remaining && !imageWait && retryTimer) {
     clearInterval(retryTimer);
     retryTimer = null;
@@ -224,7 +226,8 @@ function showPost(task, post) {
     grid.append(photoCard(photo, post, next, checked));
   });
   const notice = document.createElement('div');
-  if (changed) notes.push('内容有变化，请重新核对。无法确认的照片未勾选');
+  const restoredChanged = desk?.restore?.(task.url, next.photos, !prior.length);
+  if (changed || restoredChanged) notes.push('内容有变化，请重新核对。无法确认的照片未勾选');
   detail.textContent = notes.join(' · ');
   task.section.replaceChildren(heading, grid, notice);
   task.photos = next.photos;
@@ -403,6 +406,7 @@ async function issueArchive(files, selected, signal) {
   signal.throwIfAborted();
   const suffix = incomplete ? '-partial' : remainder ? '-remaining' : '';
   save(blob, `instagram-${new Date().toISOString().slice(0, 10)}${suffix}.zip`);
+  desk?.record?.(files.length, incomplete);
   if (incomplete) {
     selected.slice(0, files.length).forEach(entry => {
       entry.input.checked = false;

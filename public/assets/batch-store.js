@@ -81,3 +81,20 @@ export function findChoice(previous, entry) {
   return previous.find(old => old.index === entry.index && old.path === entry.path &&
     old.width === entry.width && old.height === entry.height);
 }
+
+/** Mixed pastes are committed together, even if the second write fails.
+ * @param {Batch[]} items @returns {Promise<Batch[]>} */
+export async function createBatches(items) {
+  if(!items.length || items.some(b=>b.revision!==0 || !b.title || !b.urls.length ||
+    b.title.length>60 || b.urls.length>(b.kind==='photos'?10:100))) throw Error('请核对批次名称和数量。');
+  const db=await open();
+  const records=items.map(b=>({...b,revision:1}));
+  try {
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction(table,'readwrite');
+      tx.oncomplete=()=>resolve(records);
+      tx.onabort=()=>reject(tx.error);
+      for(const row of records)tx.objectStore(table).add(row);
+    });
+  }finally{db.close();}
+}
