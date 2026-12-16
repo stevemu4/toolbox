@@ -19,16 +19,43 @@ async function cachedPost(store, entry) {
   return post?.code === entry.code && entry.until > Date.now() ? post : null;
 }
 
+// A client cannot force a cache miss. Only a confirmed CDN 404/410 marks a
+// generation stale. Keep its other images authorized until replacement or expiry.
+async function markExpired(store, entry, id) {
+  const expired = () => json({error:'照片地址已失效，请重新读取这条帖子。',code:'IMAGE_EXPIRED'},410);
+  const unchanged = () => json({error:'更新后地址仍失效，请跳过这张或稍后再试。',code:'IMAGE_UNCHANGED'},410);
+  if (entry.unchanged?.includes(id)) return unchanged();
+  if (entry.stale) return expired();
+  const release = await tryInstagramLease(store);
+  if (!release) return json({error:'正在更新其他帖子，请稍后重试下载。',code:'IMAGE_REFRESH_BUSY'},503);
+  try {
+    const rows = await catalog(store);
+    const current = rows.find(row => row.code === entry.code);
+    if (!current || current.slot !== entry.slot || current.until !== entry.until ||
+        !current.images.includes(id) || current.stale) return expired();
+    if (current.unchanged?.includes(id)) return unchanged();
+    current.stale = id;
+    await write(store, 'catalog', rows);
+    return expired();
+  } finally {
+    await release();
+  }
+}
+
 async function loadPost(store, code, fetcher) {
   const find = rows => rows.find(entry => entry.code === code);
+  const fresh = rows => {
+    const entry = find(rows);
+    return entry?.stale ? null : cachedPost(store, entry);
+  };
   const cached = post => json({...post,cacheHit:true,cacheLayer:'edgeone-blob',upstreamRead:false});
-  const first = await cachedPost(store, find(await catalog(store)));
+  const first = await fresh(await catalog(store));
   if (first) return cached(first);
   const release = await tryInstagramLease(store);
   if (!release) return json({error:'正在读取其他帖子，请稍后重试。',code:'BUSY',retryAfter:3,stopBatch:true},503,{'Retry-After':'3'});
   try {
     const entries = await catalog(store);
-    const second = await cachedPost(store, find(entries));
+    const second = await fresh(entries);
     if (second) return cached(second);
     const collector = createCollector({ route:'embed', state:await read(store,'session'), fetcher });
     let post;
@@ -52,7 +79,10 @@ async function loadPost(store, code, fetcher) {
     let slot = 0;
     while (slots.has(slot)) slot++;
     await write(store,'posts/'+slot,post);
-    retained.push({code,slot,until,images:post.photos.map(photo=>digest(photo.url))});
+    const previous = find(entries);
+    const images = post.photos.map(photo => digest(photo.url));
+    const unchanged = images.filter(id => id === previous?.stale || previous?.unchanged?.includes(id));
+    retained.push({code,slot,until,images,unchanged});
     await write(store,'catalog',retained);
     return json({...post,cacheLayer:'none',upstreamRead:true});
   } finally {
@@ -74,9 +104,11 @@ export function makeInstagram(store, fetcher = fetch) {
         const id = digest(remote);
         const entry = (await catalog(store)).find(entry=>entry.images.includes(id));
         const post = await cachedPost(store,entry);
-        if (!post?.photos.some(photo=>photo.url===remote)) return json({error:'照片不在已解析的帖子缓存中，请重新读取帖子。'},403);
-        try { return await proxyImage(request); }
+        if (!post?.photos.some(photo=>photo.url===remote)) return json({error:'照片不在已解析的帖子缓存中，请重新读取这条帖子。',code:'IMAGE_EXPIRED'},403);
+        let response;
+        try { response = await proxyImage(request); }
         catch { return json({error:'图片下载暂时失败，请稍后重试。',code:'IMAGE_FETCH_FAILED'},502); }
+        return response.status === 410 ? await markExpired(store, entry, id) : response;
       }
       if (request.method !== 'POST') return json({error:'请从页面提交帖子链接。'},405);
       if (!(request.headers.get('content-type')||'').startsWith('application/json')) return json({error:'请求格式无效。'},415);

@@ -8,6 +8,7 @@ let controller = null;
 let phase = 'idle';
 let retryUntil = 0;
 let retryTimer;
+let imagesPausedUntil = 0;
 
 try {
   retryUntil = Number(sessionStorage.getItem('instagram-retry-until')) || 0;
@@ -28,15 +29,20 @@ function syncActions() {
   $('retry').disabled = remaining > 0;
   $('retry').textContent = `继续未完成的 ${pending} 个帖子`;
   $('summary').textContent = batch.length ? `共 ${entries.length} 张 · 已选 ${selected} 张` : '';
-  $('download').disabled = busy || !selected;
+  const imageWait = Math.max(0, Math.ceil((imagesPausedUntil - Date.now()) / 1000));
+  $('download').disabled = busy || !selected || imageWait > 0;
+  for (const task of batch) {
+    if (task.refresh) task.refresh.disabled = busy || remaining > 0;
+  }
   $('download').textContent = selected ? `下载 ZIP（${selected}）` : '下载 ZIP';
   $('select-all').disabled = busy || selected === entries.length;
   $('select-none').disabled = busy || !selected;
   for (const {input, button} of entries) {
     input.disabled = busy;
-    button.disabled = busy;
+    button.disabled = busy || imageWait > 0;
   }
-  if (!remaining && retryTimer) {
+  if (imageWait) $('download').textContent = `下载暂停（${imageWait}s）`;
+  if (!remaining && !imageWait && retryTimer) {
     clearInterval(retryTimer);
     retryTimer = null;
   }
@@ -206,7 +212,13 @@ function showPost(task, post) {
   source.target = '_blank';
   source.rel = 'noopener noreferrer';
   source.textContent = '查看原帖';
-  heading.append(title, detail, source);
+  const refresh = document.createElement('button');
+  refresh.type = 'button';
+  refresh.className = 'secondary refresh-post';
+  refresh.textContent = '重新读取这条';
+  refresh.setAttribute('aria-label', `重新读取这条 · ${post.code}`);
+  refresh.addEventListener('click', () => parsePending([task]));
+  heading.append(title, detail, source, refresh);
   const grid = document.createElement('div');
   grid.className = 'photo-grid';
   post.photos.forEach((photo, i) => {
@@ -218,6 +230,7 @@ function showPost(task, post) {
   detail.textContent = notes.join(' · ');
   task.section.replaceChildren(heading, grid, notice);
   task.photos = next.photos;
+  task.refresh = refresh;
   task.notice = notice;
 }
 
@@ -229,6 +242,7 @@ async function parsePending(only = null) {
     syncActions();
     return;
   }
+  showMessage('download-status', '');
   const signal = begin('parse');
   try {
     for (const [index, task] of tasks.entries()) {
@@ -259,6 +273,7 @@ async function parsePending(only = null) {
             new Set(data.photos.map(p => p.index)).size !== data.photos.length) throw new Error('照片清单格式异常，请稍后再试。');
         showPost(task, data);
         task.state = 'done';
+        syncActions();
         analytics.finish('parse', 'success', eventId, data.photos.length);
       } catch (error) {
         const cancelled = signal.aborted;
@@ -302,9 +317,15 @@ function save(blob, name) {
 async function readPhoto(entry, signal) {
   const response = await fetch(proxy(entry), {signal});
   if (!response.ok) {
-    let message = '下载失败，请重新读取照片后重试。';
-    try { message = (await response.json()).error || message; } catch { /* Keep fallback. */ }
-    throw new Error(message);
+    let data;
+    try { data = await response.json(); } catch { signal.throwIfAborted(); }
+    if (data?.code === 'IMAGE_PAUSED') {
+      const wait = Number(data.retryAfter) || 60;
+      imagesPausedUntil = Date.now() + wait * 1000;
+      pauseRequests(wait);
+    }
+    const message = data?.error || '下载失败，请稍后再试。';
+    throw Object.assign(new Error(message), {code:data?.code});
   }
   const type = response.headers.get('content-type')?.split(';')[0];
   const extension = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/avif': 'avif'}[type];
@@ -315,7 +336,7 @@ async function readPhoto(entry, signal) {
 }
 
 async function download(selected, archive) {
-  if (phase !== 'idle' || !selected.length) return;
+  if (phase !== 'idle' || !selected.length || imagesPausedUntil > Date.now()) return;
   const signal = begin('download');
   const files = [];
   let total = 0;
@@ -324,7 +345,18 @@ async function download(selected, archive) {
     for (const [index, entry] of selected.entries()) {
       signal.throwIfAborted();
       showMessage('download-status', `正在准备 ${index + 1} / ${selected.length} 张照片…`);
-      const file = await readPhoto(entry, signal);
+      let file;
+      try {
+        file = await readPhoto(entry, signal);
+      } catch (error) {
+        signal.throwIfAborted();
+        const message = `${entry.code} 第 ${entry.index} 张 · ${error.message}`;
+        if (error.code === 'IMAGE_EXPIRED') {
+          const task = batch.find(item => item.photos.includes(entry));
+          if (task) showPostMessage(task, '照片地址已失效，请点击本帖的“重新读取这条”。', true);
+        }
+        throw new Error(message);
+      }
       total += file.blob.size;
       if (total > 200 * 1024 * 1024) throw new Error('本次照片超过 200 MB，请减少选择并分批下载。');
       files.push(file);

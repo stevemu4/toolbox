@@ -150,3 +150,25 @@ test('photo link form cannot disclose user input when scripts fail to initialize
   assert.match(html, /<button [^>]*id="parse"[^>]*disabled/);
   assert.doesNotMatch(html, /<textarea[^>]*name=/);
 });
+
+test('refresh one successful post while a sibling failed and another is deselected', async () => {
+  const calls = [];
+  const c = client({fetcher: async (_,init)=>{
+    if (!init.body) return Response.json({code:'IMAGE_EXPIRED',error:'请重新读取'},{status:403});
+    const code = JSON.parse(init.body).url.split('/')[4];
+    calls.push(code);
+    return code === 'B' ? Response.json({error:'读取失败'},{status:502}) : post(code);
+  }});
+  c.get('links').value = ['A','B','C'].map(postURL).join('\n');
+  await c.submit();
+  const [a,b,d] = c.get('posts').children;
+  d.children[1].children[0].children[0].children[1].checked = false;
+  await c.get('download').events.click();
+  assert.match(c.get('download-status').textContent,/A 第 1 张/);
+  const failed = b.children[0];
+  await a.children[0].children.at(-1).events.click();
+  assert.deepEqual(calls,['A','B','C','A']);
+  assert.equal(b.children[0],failed);
+  assert.equal(c.get('summary').textContent,'共 2 张 · 已选 1 张');
+  assert.equal(c.get('retry').hidden,false);
+});

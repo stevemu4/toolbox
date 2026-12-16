@@ -17,7 +17,7 @@ mkdirSync(out,{recursive:true});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     page.setDefaultTimeout(5000);
-    let read = [], fail = '', blocked = false;
+    let read = [], fail = '', blocked = false, expired = false;
     await page.route('**/*', route => {
       const req = route.request(), url = new URL(req.url());
       if (url.origin !== local) return route.abort();
@@ -27,6 +27,9 @@ mkdirSync(out,{recursive:true});
         const path = url.pathname === '/instagram/' ? '/instagram/index.html' : url.pathname;
         if (!/^\/(assets|instagram)\/[\w.-]+$/.test(path) && path !== '/favicon.svg') return route.abort();
         return route.fulfill({path:join(__dirname, '../../public', path)});
+      }
+      if (req.method() === 'GET' && expired && req.resourceType()==='fetch') {
+        return route.fulfill({status:410,json:{code:'IMAGE_EXPIRED',error:'地址失效，请重新读取'}});
       }
       if (req.method() === 'GET') return route.fulfill({contentType:'image/png',body:img});
       const code = req.postDataJSON().url.split('/')[4];
@@ -55,6 +58,24 @@ mkdirSync(out,{recursive:true});
       assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth),true);
       await page.screenshot({path:join(out,'refresh-'+width+'.png'),fullPage:true});
     }
+    fail = 'B';
+    await parse('A','B','C');
+    await page.locator('.photo-card input').first().check();
+    await page.locator('.photo-card input').last().uncheck();
+    expired = true;
+    await page.click('#download');
+    await page.getByText('照片地址已失效',{exact:false}).waitFor();
+    assert.match(await page.textContent('#download-status'),/A 第 1 张/);
+    const before = read.length;
+    expired = false;
+    await page.getByRole('button',{name:'重新读取这条 · A'}).click();
+    await page.waitForSelector('#parse:enabled');
+    assert.deepEqual(read.slice(before),['A']);
+    assert.equal(await page.textContent('#summary'),'共 2 张 · 已选 1 张');
+    const next = page.waitForEvent('download');
+    await page.click('#download');
+    const file = await (await next).path();
+    assert.equal(execFileSync('unzip',['-Z1',file],{encoding:'utf8'}).trim(),'A/01.png');
     blocked = true;
     await page.reload();
     assert.equal(await page.locator('#parse').isDisabled(),true);

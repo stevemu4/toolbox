@@ -32,7 +32,16 @@ export async function proxyImage(request) {
   const type = response.headers.get('content-type')?.split(';')[0];
   if (!response.ok || !['image/jpeg','image/png','image/webp','image/avif'].includes(type)) {
     if (response.body) await response.body.cancel();
-    return json({error:'照片链接已失效或暂时无法下载，请重新解析帖子。'},502);
+    if ([404,410].includes(response.status)) {
+      return json({error:'照片链接已失效，请重新读取帖子。',code:'IMAGE_EXPIRED'},410);
+    }
+    if ([401,403,429].includes(response.status)) {
+      const header = response.headers.get('retry-after');
+      const wait = Number(header) || (Date.parse(header) - Date.now()) / 1000;
+      const retryAfter = Math.max(60, Math.ceil(wait || 0));
+      return json({error:'图片服务暂停请求，请稍后再试。',code:'IMAGE_PAUSED',retryAfter},429,{'Retry-After':String(retryAfter)});
+    }
+    return json({error:'图片暂时无法下载，请稍后重试。',code:'IMAGE_FETCH_FAILED'},502);
   }
   if (Number(response.headers.get('content-length')) > MAX_IMAGE) { await response.body.cancel(); return json({error:'单张照片超过 24 MB。'},413); }
   const reader = response.body.getReader();

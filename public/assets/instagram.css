@@ -140,3 +140,5 @@ footer a:hover { color: var(--accent-ink); }
   #download, #stop-download { grid-column: 1 / -1; }
   #download:disabled:has(+ #stop-download:not([hidden])) { display: none; }
 }
+
+.refresh-post { padding: 8px 12px; font-size: 13px; }

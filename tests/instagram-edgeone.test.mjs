@@ -64,3 +64,54 @@ test('cold read, shared cache, bounded slot reuse and persistent upstream cooldo
   const after=makeInstagram(blockedStore,()=>assert.fail('should respect persisted cooldown'));
   assert.equal((await (await after(parseRequest('Two'))).json()).code,'BACKEND_COOLDOWN');
 });
+
+function fixture(code, url) {
+  const post = {code,media_type:1,image_versions2:{candidates:[{url,width:640,height:480}]}};
+  return new Response('<script type="application/json">'+JSON.stringify({post})+'</script>',{headers:{'content-type':'text/html'}});
+}
+const getImage = url => new Request(origin+'/api/instagram?image='+encodeURIComponent(url));
+
+test('only confirmed expiry refreshes under the lease; a late prior failure cannot invalidate the replacement', async t => {
+  const store = memoryStore();
+  const first = 'https://test.cdninstagram.com/photo.jpg?v=1', next = first.replace('=1','=2');
+  let calls = 0, status = 503;
+  const handler = makeInstagram(store, async () => fixture('Sample', ++calls === 1 ? first : next));
+  t.mock.method(globalThis,'fetch',async () => new Response(null,{status}));
+  await handler(parseRequest('Sample'));
+  for (const [result, reason] of [[503,'IMAGE_FETCH_FAILED'],[429,'IMAGE_PAUSED'],[403,'IMAGE_PAUSED']]) {
+    status = result;
+    assert.equal((await (await handler(getImage(first))).json()).code, reason);
+    assert.equal((await (await handler(parseRequest('Sample'))).json()).upstreamRead, false);
+  }
+  assert.equal(calls,1);
+  let deliver, start;
+  const started = new Promise(resolve=>{start=resolve});
+  globalThis.fetch.mock.mockImplementationOnce(async () => new Promise(resolve=>{deliver=resolve;start()}));
+  const pending = handler(getImage(first));
+  await started;
+  status = 410;
+  assert.equal((await (await handler(getImage(first))).json()).code,'IMAGE_EXPIRED');
+  store.values.get('session').lastStart = 0; // Controlled inter-read gap.
+  assert.equal((await (await handler(parseRequest('Sample'))).json()).photos[0].url,next);
+  deliver(new Response(null,{status:410}));
+  await pending;
+  assert.equal((await (await handler(parseRequest('Sample'))).json()).upstreamRead, false);
+  assert.equal((await handler(getImage(first))).status,403);
+  globalThis.fetch.mock.mockImplementation(async () => new Response('ok',{headers:{'content-type':'image/jpeg'}}));
+  assert.equal(await (await handler(getImage(next))).text(),'ok');
+  assert.equal(calls,2);
+});
+
+test('same expired CDN URL after replacement does not repeatedly trigger upstream reads', async t => {
+  const store = memoryStore(), url='https://test.cdninstagram.com/static.jpg';
+  let calls = 0;
+  const handler = makeInstagram(store, async () => { calls++; return fixture('A',url); });
+  t.mock.method(globalThis,'fetch',async () => new Response(null,{status:404}));
+  await handler(parseRequest('A'));
+  await handler(getImage(url));
+  store.values.get('session').lastStart = 0;
+  await handler(parseRequest('A'));
+  assert.equal((await (await handler(getImage(url))).json()).code,'IMAGE_UNCHANGED');
+  await handler(parseRequest('A'));
+  assert.equal(calls,2);
+});
