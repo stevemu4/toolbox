@@ -25,3 +25,27 @@ class BatchOutputTests(unittest.TestCase):
                 rows = list(csv.DictReader(file))
             self.assertEqual(len(rows), 1)
             self.assertEqual(rows[0]["query"], "first")
+
+    def test_csv_describes_index_and_preserves_comments_in_jsonl(self):
+        import io
+        import json
+        from contextlib import redirect_stderr
+
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "notes.jsonl"
+            index = Path(directory) / "notes.csv"
+            payload = {"comments": [{"text": "first\nsecond"}, {"text": "another"}, {"unknown": 1}]}
+            notice = io.StringIO()
+            with patch("xhs_collector.cli.OpenCliBackend") as backend, redirect_stderr(notice):
+                backend.return_value.comments.return_value = json.dumps(payload)
+                code = main(["--format", "json", "comments", "abc", "--out", str(output), "--csv", str(index)])
+            self.assertEqual(code, 0)
+            self.assertIn("索引", notice.getvalue())
+            self.assertIn("JSONL", notice.getvalue())
+            self.assertIn(str(output), notice.getvalue())
+            self.assertEqual(json.loads(output.read_text())["raw"], payload)
+            with index.open(encoding="utf-8", newline="") as file:
+                rows = list(csv.DictReader(file))
+            self.assertEqual(len(rows), 1)
+            self.assertEqual(rows[0]["note_id"], "abc")
+            self.assertNotIn("another", index.read_text())

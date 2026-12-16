@@ -60,7 +60,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 def add_output_args(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--out", type=Path, default=Path("data/xhs_records.jsonl"), help="JSONL 输出路径")
-    parser.add_argument("--csv", type=Path, help="可选 CSV 输出路径")
+    parser.add_argument("--csv", type=Path, help="本次运行的 CSV 索引（覆盖写入，不展开评论和详情正文）")
     parser.add_argument("--raw-dir", type=Path, help="保存后端原始输出的目录")
 
 
@@ -81,6 +81,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.csv and args.csv.resolve() == args.out.resolve():
         print("JSONL 和 CSV 需要不同的输出文件。", file=sys.stderr)
         return 2
+    if args.csv:
+        print(
+            f"CSV 仅含本次运行的记录索引，会覆盖 {args.csv}。"
+            f"评论与详情不逐条展开，原始内容请查看 JSONL 的 raw 字段（追加到 {args.out}）。",
+            file=sys.stderr,
+        )
     total = 0
     csv_rows: list[CollectorRecord] = []
     try:
