@@ -271,7 +271,18 @@ function installPhotos() {
 }
 
 async function start(){
-  batches=await listBatches();
+  try {
+    batches=await listBatches();
+  } catch(error) {
+    $('blank').hidden=false;
+    $('first').disabled=$('open-log').disabled=$('open-tasks').disabled=true;
+    $('filter').disabled=true;
+    const blank=$('blank');
+    blank.querySelector('h1').textContent='本机批次暂不可用';
+    blank.querySelector('p').textContent='可以先使用一次性工具，恢复存储权限后刷新此页。';
+    report(error);
+    return;
+  }
   const id=new URLSearchParams(location.hash.slice(1)).get('id');
   current=id?batches.find(item=>item.id===id):batches[0];
   list();showLedger(false);
@@ -294,4 +305,7 @@ async function start(){
     await import('./instagram.js?v=12');
   }
 }
-start().catch(report);
+start().catch(error=>{
+  console.error('批次工作台初始化失败',error);
+  message('工作台加载失败，已保存的内容仍在本机。请刷新重试。',true);
+});

@@ -94,3 +94,38 @@ test('named batches preserve exact selections and send article drafts for explic
   await expect(page.locator('#count')).toContainText('2 篇');
   expect(errors).toEqual([]);
 });
+
+test('conflicted tab keeps its own copy without overwriting the first tab',async({context,page})=>{
+  await page.goto('/batches/');
+  await page.click('#first');
+  await page.fill('#title','初稿');
+  await page.fill('#urls',urls[0]);
+  await page.click('#confirm');
+  await expect(page.locator('#batch-name')).toHaveText('初稿');
+  const second=await context.newPage();
+  await second.goto(page.url());
+  await expect(second.locator('#batch-name')).toHaveText('初稿');
+  for(const [tab,title] of [[page,'先保存'],[second,'后保存']]){
+    await tab.click('#rename');
+    await tab.fill('#title',title);
+    await tab.click('#confirm');
+    await expect(tab.locator('#feedback')).toContainText(tab===page?'已保存':'另一页');
+  }
+  await second.click('#copy-batch');
+  await second.click('#confirm');
+  await expect(second.locator('#batch-name')).toHaveText('后保存 副本');
+  await expect(second.locator('#recent')).toContainText('先保存');
+  await expect(second.locator('#recent button')).toHaveCount(2);
+  await second.close();
+  await page.reload();
+  await expect(page.locator('#batch-name')).toHaveText('先保存');
+});
+
+test('blocked storage offers an escape to a one-off tool without a false save',async({page})=>{
+  await page.addInitScript(()=>Object.defineProperty(window,'indexedDB',{get(){throw new DOMException('blocked','SecurityError')}}));
+  await page.goto('/batches/');
+  await expect(page.locator('#feedback')).toContainText('存储权限');
+  await expect(page.locator('#first')).toBeDisabled();
+  await page.getByRole('link',{name:'只用一次，直接选图'}).click();
+  await expect(page.locator('#parse')).toBeEnabled();
+});
