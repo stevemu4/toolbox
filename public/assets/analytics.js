@@ -40,7 +40,7 @@
     const batch = queue.splice(0, batchSize());
     const send = async () => {
       const controller = typeof AbortController === 'function' ? new AbortController() : null;
-      const timeout = controller ? setTimeout(() => controller.abort(), 3000) : null;
+      const timeout = controller ? setTimeout(() => controller.abort(), location.pathname === '/network/' ? 3000 : 10000) : null;
       try {
         const response = await fetch('/api/analytics/collect', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
@@ -48,6 +48,8 @@
           ...(controller ? { signal: controller.signal } : {}),
         });
         if (response.status >= 500) throw Error();
+        // Read the acknowledgement before releasing the retry timer.
+        if (response.ok && response.json && !(await response.json()).ok) throw Error('unconfirmed');
         failures = 0;
       } catch {
         if (!away) {

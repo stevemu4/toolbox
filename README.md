@@ -6,7 +6,7 @@
 
 在仓库根目录运行 `npm run dev`，打开 [本机工具站](http://127.0.0.1:8765/)。手动测速按选择访问 cdn.npmmirror.com 和 speed.cloudflare.com。公众号需要在电脑 Chrome 中安装页面提供的 2.5.0 扩展。扩展信任本机 8765 端口，独立公众号服务与完整主站可任选一个占用该端口。统计页在本机使用内存数据，预览密码为 `local-preview-only`。
 
-Instagram 下载器在主站同域提供页面和 API，海外 EdgeOne Cloud Functions 直接读取公开帖子，Blob 保存缓存、图片白名单与读取状态。本机运行 `npm run dev` 即可在 `/instagram/` 联调，本地缓存仅保存在内存中。
+Instagram 下载器在主站同域提供页面和 API，EdgeOne Edge Functions 将请求转给 Cloudflare Workers。SQLite Durable Object 保存短时缓存、图片白名单、匿名读取状态与限流记录。本机运行 `npm run dev` 即可在 `/instagram/` 联调，本地缓存仅保存在内存中。
 
 ## 国内和海外测速
 
@@ -22,11 +22,19 @@ Instagram 下载器在主站同域提供页面和 API，海外 EdgeOne Cloud Fun
 
 ## 生产统计鉴权配置
 
-生产环境不会在代码仓库内置默认查看密码哈希（未配置时 `/api/analytics/report` 返回 `503`）。请在 EdgeOne 项目环境变量中配置 `ANALYTICS_ADMIN_HASH`，推荐使用加盐 `scrypt` 哈希：
+生产环境不会在代码仓库内置默认查看密码哈希（未配置时 `/api/analytics/report` 返回 `503`）。请在 CloudBase 的工具站函数环境变量中配置 `ANALYTICS_ADMIN_HASH`，推荐使用加盐 `scrypt` 哈希：
 
 ```bash
 node -e "import('./server/analytics.mjs').then(m => console.log(m.hashAdminSecret('你的强密码')))"
 ```
+
+## 后端部署
+
+- 浏览器继续请求同域的 `/api/analytics/*` 和 `/api/instagram`。EdgeOne 项目同时配置 `STATS_KEY` 与 `IG_KEY`。各生成独立的 32 字节随机密钥，使用 64 位小写十六进制字符串，并分别与对应后端的环境变量匹配。前端和仓库内不能存放密钥。
+- 统计使用上海 CloudBase 个人版的 PostgreSQL。首次安装在空目标表环境执行 `infra/cloudbase/schema.sql`。表的主键由环境和事件键组成，旧事件按原键追加，重复键保持原值。预览和正式数据隔离，匿名客户端无表权限。
+- 在仓库根执行 `node scripts/package-stats.mjs`。以 `.cloudbase-build/functions/toolbox-stats-v1` 为 CloudBase HTTP 函数目录，运行时 Nodejs20.19，256 MB，超时 25 秒，云端安装依赖。配置 `STATS_ENV`、`STATS_KEY`、`TEST_HASH` 和 `ANALYTICS_ADMIN_HASH`。预览和正式看板使用独立密码哈希。网关路径 `/toolbox-stats-v1` 绑定同名函数，类型为 `WEB_SCF`。验证无密钥直接请求返回 403，未登录报表返回 401。
+- 在 `infra/cloudflare` 使用 Wrangler 部署 `wrangler.jsonc`，以 Worker Secret 注入 `IG_KEY`。Cloudflare 保存临时帖子缓存。只允许访问已解析的公开照片，遇到上游拒绝时暂停。工具站通过 `server/edge.mjs` 中固定的 HTTPS 服务地址转发。
+- 预览验证图片和报表后才发布主站。旧适配器移到 `legacy-cloud-functions` 仅供回查。历史 Blob 保留，旧 EdgeOne 云函数额度受限时回滚到旧适配器会再次触发 429。
 
 ## 开发、同步与发布
 

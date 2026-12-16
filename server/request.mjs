@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer';
 export function publicOrigin(request) {
   // EdgeOne's Node adapter supplies the public hostname separately from its internal URL.
   const forwarded = request.headers.get('eo-pages-host');

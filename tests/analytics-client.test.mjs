@@ -60,3 +60,12 @@ test('speed queue and beacons separate Shanghai midnight without changing a run 
     assert.equal(batches[0][1].id, batches[1][0].id);
   }
 });
+
+test('read the CloudBase receipt and reuse the event id on an unconfirmed response',async()=>{
+  let reads=0;
+  const b=browser({fetcher:async()=>({ok:true,status:200,json:async()=>({ok:++reads>1})})});
+  await b.tick();await b.tick();await b.tick();
+  assert.equal(reads,2);
+  assert.equal(b.requests.length,2);
+  assert.equal(b.requests[0].options.body,b.requests[1].options.body);
+});

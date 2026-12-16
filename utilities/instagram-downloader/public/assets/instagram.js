@@ -1,5 +1,5 @@
 import { canonicalPost, extract } from './instagram-links.js';
-import {instagramAnalytics as analytics} from './instagram-analytics.js?v=5';
+import {instagramAnalytics as analytics} from './instagram-analytics.js?v=6';
 import {zipPhotos} from './photo-zip.js';
 
 const $ = id => document.getElementById(id);

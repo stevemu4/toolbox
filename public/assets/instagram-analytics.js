@@ -27,10 +27,12 @@ export function createInstagramAnalytics(env = globalThis) {
     env.clearTimeout(timer); if (away || sending || active.size || !queue.length) return;
     const batch = queue.splice(0, batchSize()); sending = true;
     const controller = typeof env.AbortController === 'function' ? new env.AbortController() : null;
-    const timeout = controller ? env.setTimeout(() => controller.abort(), 4000) : null;
+    const timeout = controller ? env.setTimeout(() => controller.abort(), 10000) : null;
     try {
       const response = await env.fetch(endpoint, { method: 'POST', headers: { 'Content-Type':'application/json' }, body: JSON.stringify({ visitor, events: batch }), credentials: 'omit', referrerPolicy: 'no-referrer', keepalive: true, ...(controller ? { signal: controller.signal } : {}) });
       if (!response.ok && response.status >= 500) throw Error('retry');
+      // Read the acknowledgement before releasing the retry timer.
+      if (response.ok && response.json && !(await response.json()).ok) throw Error('unconfirmed');
       retries = 0;
     } catch {
       if (!away) {

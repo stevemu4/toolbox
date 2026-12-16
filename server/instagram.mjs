@@ -48,7 +48,7 @@ async function loadPost(store, code, fetcher) {
     const entry = find(rows);
     return entry?.stale ? null : cachedPost(store, entry);
   };
-  const cached = post => json({...post,cacheHit:true,cacheLayer:'edgeone-blob',upstreamRead:false});
+  const cached = post => json({...post,cacheHit:true,cacheLayer:store.cacheLayer || 'edgeone-blob',upstreamRead:false});
   const first = await fresh(await catalog(store));
   if (first) return cached(first);
   const release = await tryInstagramLease(store);
