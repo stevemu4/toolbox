@@ -10,7 +10,8 @@
     "dev": "node scripts/dev.mjs",
     "test:e2e": "playwright test",
     "typecheck": "tsc --noEmit",
-    "verify": "npm run typecheck && npm test && npm run build && npm run test:e2e"
+    "verify": "npm run typecheck && npm test && npm run build && npm run test:e2e && npm run test:journeys",
+    "test:journeys": "node tests/browser/photos.cjs && node tests/browser/stats.cjs"
   },
   "dependencies": {
     "@edgeone/pages-blob": "^0.0.14"
