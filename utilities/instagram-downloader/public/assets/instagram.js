@@ -1,4 +1,5 @@
-import {instagramAnalytics as analytics} from './instagram-analytics.js';
+import { canonicalPost, extract } from './instagram-links.js';
+import {instagramAnalytics as analytics} from './instagram-analytics.js?v=5';
 import {zipPhotos} from './photo-zip.js';
 
 const $ = id => document.getElementById(id);
@@ -88,26 +89,6 @@ function end() {
 function showMessage(id, text, isError = false) {
   $(id).textContent = text;
   $(id).classList.toggle('error', isError);
-}
-
-function canonicalPost(value) {
-  const message = '请使用完整的 Instagram 帖子链接，暂不支持主页或分享短链。';
-  let url;
-  try { url = new URL(value); } catch { throw new Error(message); }
-  const match = url.pathname.match(/^\/(?:[A-Za-z0-9._]{1,30}\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]{1,64})\/?$/);
-  if (!match || url.protocol !== 'https:' || url.username || url.password || url.port ||
-      !['instagram.com', 'www.instagram.com', 'm.instagram.com'].includes(url.hostname)) {
-    throw new Error(message);
-  }
-  return `https://www.instagram.com/p/${match[1]}/`;
-}
-
-function extract(text) {
-  const found = text.match(/https?:\/\/[^\s<>\[\]()，。；！？、：”’」』》]+/gi) || [];
-  if (!found.length) throw new Error('请先粘贴完整的 Instagram 帖子链接。');
-  const unique = [...new Set(found.map(raw => canonicalPost(raw.replace(/[.,;]+$/, ''))))];
-  if (unique.length > 10) throw new Error('一次最多处理 10 个帖子，请分批粘贴。');
-  return unique;
 }
 
 function receiveLink() {

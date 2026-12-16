@@ -8,7 +8,18 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "types": [],
-    "lib": ["ES2022", "DOM", "DOM.Iterable"]
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable"
+    ],
+    "moduleDetection": "force"
   },
-  "include": ["tests/contracts/*.ts", "public/assets/batch-*.js"]
+  "include": [
+    "tests/contracts/*.ts",
+    "public/assets/batch-*.js",
+    "public/assets/network.js",
+    "public/assets/home.js",
+    "public/assets/instagram-links.js"
+  ]
 }

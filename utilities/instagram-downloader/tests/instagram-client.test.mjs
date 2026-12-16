@@ -4,6 +4,7 @@ import vm from 'node:vm';
 import {readFile} from 'node:fs/promises';
 import {zipPhotos} from '../public/assets/photo-zip.js';
 
+import {canonicalPost,extract} from "../public/assets/instagram-links.js";
 const source = (await readFile(new URL('../public/assets/instagram.js', import.meta.url), 'utf8')).replace(/^import .*;\n/gm, '');
 const postURL = code => `https://www.instagram.com/p/${code}/`;
 const post = code => ({ok: true, json: async () => ({code, url: postURL(code), photos: [{url: 'https://scontent.cdninstagram.com/a.jpg', index: 1, width: 800, height: 600}]})});
@@ -27,7 +28,7 @@ function client({fetcher, hash = '', draft = '', now = Date.now} = {}) {
   const location = new URL('https://host.example/instagram/' + hash);
   const listeners = {};
   const window = {location, addEventListener(name,fn) { listeners[name]=fn; }, history: {replaceState(_state, _name, next) { location.href = new URL(next, location).href; }}};
-  const context = {
+  const context = {canonicalPost,extract,
     document: {getElementById: get, createElement: element}, window, URL, URLSearchParams, AbortController,
     Date: class extends Date { static now = now; }, DOMException, setTimeout, clearTimeout, clearInterval, setInterval: () => 1,
     sessionStorage: {getItem: key => cookies.get(key), setItem: (key, value) => cookies.set(key, value)},
