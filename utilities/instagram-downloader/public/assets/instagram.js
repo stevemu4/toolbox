@@ -234,6 +234,47 @@ function showPost(task, post) {
   task.notice = notice;
 }
 
+function waitForReader(ms, signal) {
+  return new Promise((resolve, reject) => {
+    signal.throwIfAborted();
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    function stop() {
+      clearTimeout(timer);
+      reject(signal.reason);
+    }
+    signal.addEventListener('abort', stop, {once:true});
+  });
+}
+
+async function requestPost(task, signal) {
+  // One staggered retry is reserved for local lease contention. Never repeat
+  // upstream cooldowns, platform denials or ambiguous network failures.
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    const response = await fetch('/api/instagram', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({url: task.url}),
+      signal,
+    });
+    let data;
+    try { data = await response.json(); } catch {
+      signal.throwIfAborted();
+      throw new Error('下载服务暂时不可用，请稍后再试。');
+    }
+    signal.throwIfAborted();
+    const wait = Number(response.headers?.get('Retry-After') || data.retryAfter);
+    if (response.ok || response.status !== 503 || data.code !== 'BUSY' ||
+        attempt !== 0 || !(wait > 0 && wait <= 5)) return {response,data};
+    pauseRequests(wait);
+    showMessage('status', `其他帖子正在读取，${wait} 秒后自动重试一次。可随时停止。`);
+    await waitForReader(wait * 1000 + Math.floor(Math.random() * 1000), signal);
+  }
+}
+
 async function parsePending(only = null) {
   if (phase !== 'idle' || retryUntil > Date.now()) return;
   const tasks = only ?? batch.filter(task => task.state !== 'done');
@@ -250,18 +291,7 @@ async function parsePending(only = null) {
       showMessage('status', `正在读取第 ${index + 1} / ${tasks.length} 个帖子…`);
       const eventId = analytics.start('parse');
       try {
-        const response = await fetch('/api/instagram', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({url: task.url}),
-          signal,
-        });
-        let data;
-        try { data = await response.json(); } catch {
-          signal.throwIfAborted();
-          throw new Error('下载服务暂时不可用，请稍后再试。');
-        }
-        signal.throwIfAborted();
+        const {response,data} = await requestPost(task, signal);
         if (!response.ok) {
           if (data.retryAfter) pauseRequests(data.retryAfter);
           throw Object.assign(new Error(data.error || '读取照片失败。'), {

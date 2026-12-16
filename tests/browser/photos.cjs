@@ -34,6 +34,9 @@ mkdirSync(out,{recursive:true});
       if (req.method() === 'GET') return route.fulfill({contentType:'image/png',body:img});
       const code = req.postDataJSON().url.split('/')[4];
       read.push(code);
+      if (code==='Busy' && !read.slice(0,-1).includes('Busy')) {
+        return route.fulfill({status:503,json:{code:'BUSY',retryAfter:1,stopBatch:true}});
+      }
       if (fail === code) return route.fulfill({status:503,json:{error:'本次读取失败'}});
       return route.fulfill({json:{code, photos:[{index:1,width:1,height:1,url:'https://mock.cdninstagram.com/'+code+'.png?v='+read.length}]}});
     });
@@ -76,6 +79,9 @@ mkdirSync(out,{recursive:true});
     await page.click('#download');
     const file = await (await next).path();
     assert.equal(execFileSync('unzip',['-Z1',file],{encoding:'utf8'}).trim(),'A/01.png');
+    await parse('Busy');
+    assert.deepEqual(read.slice(-2),['Busy','Busy']);
+    assert.equal(await page.textContent('#summary'),'共 1 张 · 已选 1 张');
     blocked = true;
     await page.reload();
     assert.equal(await page.locator('#parse').isDisabled(),true);

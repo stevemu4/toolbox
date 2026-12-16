@@ -28,7 +28,7 @@ function client({fetcher, hash = '', draft = '', now = Date.now} = {}) {
   const window = {location, addEventListener() {}, history: {replaceState(_state, _name, next) { location.href = new URL(next, location).href; }}};
   const context = {
     document: {getElementById: get, createElement: element}, window, URL, URLSearchParams, AbortController,
-    Date: class extends Date { static now = now; }, DOMException, setTimeout, clearInterval, setInterval: () => 1,
+    Date: class extends Date { static now = now; }, DOMException, setTimeout, clearTimeout, clearInterval, setInterval: () => 1,
     sessionStorage: {getItem: key => cookies.get(key), setItem: (key, value) => cookies.set(key, value)},
     analytics: {start: () => 'id', finish: (...args) => events.push(args)}, zipPhotos,
     fetch: fetcher || (() => { throw Error('unexpected network request'); }),
@@ -171,4 +171,33 @@ test('refresh one successful post while a sibling failed and another is deselect
   assert.equal(b.children[0],failed);
   assert.equal(c.get('summary').textContent,'共 2 张 · 已选 1 张');
   assert.equal(c.get('retry').hidden,false);
+});
+
+const busyResponse = code => Response.json({code,retryAfter:3,stopBatch:true},{status:503,headers:{'Retry-After':'3'}});
+test('busy waits for server deadline plus jitter and retries at most once; other denials never automatically retry',async()=>{
+  for (const reason of ['BUSY','BACKEND_COOLDOWN','LOGIN_REQUIRED','UPSTREAM_DENIED']) {
+    let count=0, clock=10000;
+    const c=client({now:()=>clock,fetcher:async()=>{count++;return busyResponse(reason)}});
+    const waits=[];
+    c.context.setTimeout=(cb,ms)=>{waits.push(ms);clock+=ms;queueMicrotask(cb)};
+    c.get('links').value=postURL('Busy');
+    await c.submit();
+    assert.equal(count,reason==='BUSY'?2:1);
+    assert.equal(waits.length,reason==='BUSY'?1:0);
+    if(waits.length) assert(waits[0]>=3000&&waits[0]<4000);
+    assert.equal(c.get('retry').hidden,false);
+  }
+});
+
+test('cancel during busy delay aborts the timer and makes no follow-up request', async () => {
+  let entered, stalled=new Promise(resolve=>{entered=resolve}),count=0;
+  const c=client({fetcher:async()=>{count++;return busyResponse('BUSY')}});
+  c.context.setTimeout=()=>{entered();return 1};
+  c.get('links').value=postURL('Busy');
+  const work=c.submit();
+  await stalled;
+  c.get('cancel').events.click();
+  await work;
+  assert.equal(count,1);
+  assert.equal(c.events.at(-1)[1],'cancel');
 });

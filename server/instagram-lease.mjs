@@ -22,7 +22,19 @@ export async function tryInstagramLease(store, { now = Date.now, lifetime = 1200
   const existing = await inspect();
   if (!existing || existing.length) return null;
   await store.setJSON(key, true, { cacheControl: 'no-store' });
-  const release = () => store.delete(key);
+  // The result of a committed read must not depend on marker cleanup.
+  // Delete only our own marker. A remaining marker still blocks cold reads
+  // until its expiry, when inspect() can remove it.
+  async function release() {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        await store.delete(key);
+        return;
+      } catch {
+        console.warn('instagram_lease_release_failed', {attempt});
+      }
+    }
+  }
   let granted = false;
   try {
     const active = await inspect();

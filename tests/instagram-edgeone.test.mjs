@@ -115,3 +115,49 @@ test('same expired CDN URL after replacement does not repeatedly trigger upstrea
   await handler(parseRequest('A'));
   assert.equal(calls,2);
 });
+
+test('2/10/20 simultaneous requests yield at most one upstream reader, staggered retries reuse the result', async () => {
+  for (const n of [2,10,20]) {
+    const store = memoryStore();
+    let calls = 0;
+    const handler = makeInstagram(store, async () => {
+      calls++;
+      return fixture('Demo','https://test.cdninstagram.com/demo.jpg');
+    });
+    const first = await Promise.all(Array.from({length:n}, () => handler(parseRequest('Demo'))));
+    assert(calls <= 1);
+    for(const result of first) {
+      if (result.ok) continue;
+      assert.equal((await result.json()).code,'BUSY');
+      const retry = await handler(parseRequest('Demo'));
+      assert.equal(retry.status,200);
+    }
+    assert.equal(calls,1);
+    assert.deepEqual([...store.values.keys()].filter(k=>k.startsWith('readers/')),[]);
+  }
+});
+
+test('release failure reports a diagnostic but preserves committed results and does not unlock other readers', async t => {
+  const store = memoryStore();
+  const remove = store.delete;
+  store.delete = async () => { throw Error('private data'); };
+  const diagnostics = t.mock.method(console,'warn',()=>{});
+  const handler = makeInstagram(store,async () => fixture('Demo','https://test.cdninstagram.com/demo.jpg'));
+  assert.equal((await handler(parseRequest('Demo'))).status,200);
+  assert.equal(diagnostics.mock.calls.length,2);
+  assert(!JSON.stringify(diagnostics.mock.calls.map(c=>c.arguments)).includes('private'));
+  assert.equal((await (await handler(parseRequest('Demo'))).json()).upstreamRead,false);
+  assert.equal((await (await handler(parseRequest('Other'))).json()).code,'BUSY');
+  store.delete = remove;
+  const release = await tryInstagramLease(store,{now:()=>Date.now()+130000});
+  assert.ok(release);
+  await release();
+  assert.deepEqual([...store.values.keys()].filter(k=>k.startsWith('readers/')),[]);
+});
+
+test('catalog commit failure still fails the request even if marker cleanup succeeds', async () => {
+  const store = memoryStore(), write = store.setJSON;
+  store.setJSON = async (k,v) => {if(k==='catalog') throw Error('write'); return write(k,v)};
+  const handler = makeInstagram(store,async () => fixture('Demo','https://test.cdninstagram.com/demo.jpg'));
+  assert.equal((await (await handler(parseRequest('Demo'))).json()).code,'STORAGE_UNAVAILABLE');
+});
