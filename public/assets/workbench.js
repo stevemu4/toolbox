@@ -344,7 +344,7 @@ async function start(){
   }else{
     text('subtitle','Instagram 照片 · 读取后自动保存来源与选择');
     installPhotos();
-    await import('./instagram.js?v=13');
+    await import('./instagram.js?v=14');
   }
 }
 start().catch(error=>{

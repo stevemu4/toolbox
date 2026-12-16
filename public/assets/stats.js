@@ -111,7 +111,7 @@
       });
       if (current !== request) return;
       if (res.status === 401) return logout('查看密码不正确，请重新输入。', true);
-      if (res.status === 429) throw Error('limited');
+      if (res.status === 429) throw Error(res.headers?.get('content-type')?.includes('text/html') ? 'provider' : 'limited');
       if (!res.ok) throw Error();
       const data = await res.json();
       if (current !== request) return;
@@ -123,6 +123,7 @@
     } catch (error) {
       if (current !== request) return;
       const cause = current.signal.aborted ? '读取超时' :
+        error.message === 'provider' ? '统计服务暂受平台额度限制' :
         error.message === 'limited' ? '密码尝试次数过多' : '暂时无法读取统计';
       if (report) $('days').value = String(report.days);
       const previous = report ? ` 仍显示并导出 ${report.daily[0].date} 至 ${report.daily.at(-1).date} 的上次结果${report.partial ? '（部分数据）' : ''}。` : '';

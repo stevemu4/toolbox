@@ -72,3 +72,19 @@ test('isolated local API rejects invalid input before contacting a provider',asy
   expect(response.status()).toBe(400);
   expect((await response.json()).error).toBeTruthy();
 });
+test('平台额度限制不会误报密码错误或继续消耗整批请求',async({page:p})=>{
+ let count=0;
+ const limited=r=>r.fulfill({status:429,contentType:'text/html',body:'Cloud function quota exceeded'});
+ await p.route('**/api/instagram',r=>{count++;return limited(r)});
+ await p.route('**/api/analytics/report*',limited);
+ await p.goto('/instagram/');
+ await p.fill('#links',a+'\n'+b);
+ await p.click('#parse');
+ await expect(p.locator('#posts')).toContainText('平台额度限制');
+ await expect(p.locator('#status')).toContainText('1 个未尝试');
+ expect(count).toBe(1);
+ await p.goto('/stats/');
+ await p.fill('#password','local-test');await p.press('#password','Enter');
+ await expect(p.locator('#status')).toContainText('平台额度限制');
+ await expect(p.locator('#status')).not.toContainText('密码尝试');
+});

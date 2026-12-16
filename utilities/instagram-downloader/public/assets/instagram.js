@@ -255,6 +255,12 @@ function waitForReader(ms, signal) {
   });
 }
 
+function checkProviderQuota(response) {
+  if (response.status === 429 && response.headers?.get('content-type')?.includes('text/html')) {
+    throw Object.assign(Error('照片服务暂受平台额度限制，请保留链接，服务恢复后再试。'), {stopBatch:true});
+  }
+}
+
 async function requestPost(task, signal) {
   // One staggered retry is reserved for local lease contention. Never repeat
   // upstream cooldowns, platform denials or ambiguous network failures.
@@ -266,6 +272,7 @@ async function requestPost(task, signal) {
       body: JSON.stringify({url: task.url}),
       signal,
     });
+    checkProviderQuota(response);
     let data;
     try { data = await response.json(); } catch {
       signal.throwIfAborted();
@@ -352,6 +359,7 @@ function save(blob, name) {
 
 async function readPhoto(entry, signal) {
   const response = await fetch(proxy(entry), {signal});
+  checkProviderQuota(response);
   if (!response.ok) {
     let data;
     try { data = await response.json(); } catch { signal.throwIfAborted(); }
