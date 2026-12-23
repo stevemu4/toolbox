@@ -22,3 +22,13 @@
 ## 回退
 
 对集成分支上的 T06 提交执行 `git revert <提交号>`，同时恢复源文件、离线副本和测试。原存储键不变，旧版可忽略附加 ID。无需清空历史。回退后完整复制重新成为默认动作，请注意分享范围。
+
+## AI 连接检测
+
+入口在 `/network/#ai`。与带宽测速共用活动锁和停止机制，备注取自原测速设置。全程由网页发送无登录凭据的请求。站点 CSP 在 edgeone.json 中放行目标服务，禁止使用服务器代测，避免测成服务器的出口。单文件版在本机直接打开，受浏览器文件来源及存储策略限制。
+
+- 12 轮并发指每轮向三个目标各发一次请求，合计 36 次，超时 4 秒，轮间等待 1.3 秒。另有 9 次按顺序进行的 12 秒复测和 Claude、Gemini 各 3 次连续访问。浏览器可以复用 TCP、HTTP/2 或 HTTP/3，时限覆盖整个探测请求。中位数按有效响应头到达时间计算，勿直接和命令行新连接的首字节延迟混用。
+- claude.ai 和 api.anthropic.com 读取公开 trace，要求 HTTP 成功且含可解析 IP。Gemini 用无凭据跨域 HEAD 探测，浏览器要求跟随跳转，opaque 仅可认定收到响应。状态码、是否进入验证页、账号连通性和 Gemini 出口都不可推断。
+- speed.cloudflare.com 在首尾各读一次。可选 UDP 通过 Google 和 Cloudflare 各 4 轮 ICE 收集，仅使用 srflx UDP 候选，关闭每个临时连接，不采集音视频。无可见地址可能源于浏览器限制，不代表 UDP 丢包率。出口变化也可能由分流或双栈引起。网页不能确认 VPN 是否开启。
+- 本地记录键 toolbox-ai-checks-v1，保存 10 条摘要。跨次比较仅使用同一来源内加盐的出口摘要。清除操作同时清除盐。CSV 在内存生成，不包含原始 IP、摘要、时间或备注。工具站不收集检测结果。
+- 修改页面后执行 `node utilities/connection-speed/build.mjs`、`npm run typecheck`、`npm test`、`npm run build` 和 `npx playwright test e2e/ai-connectivity.spec.cjs e2e/network.spec.cjs`。自动化使用模拟网络，真实验收需另行在浏览器启动。

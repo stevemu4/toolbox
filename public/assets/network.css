@@ -282,3 +282,42 @@ footer a:hover { color: var(--accent-ink); }
   .readout .metric small {margin-top:3px}
   .readout .chart {height:35px}
 }
+
+/* Independent, opt-in connection checks */
+.ai-jump { color:var(--accent-ink); font-weight:650; text-underline-offset:4px }
+.ai-panel { margin-top:14px; padding:22px 26px; scroll-margin-top:12px; font-size:14px; overflow-wrap:anywhere }
+.ai-top,.ai-line { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap }
+.ai-controls { min-width:172px }
+.ai-panel p,.ai-line span,.ai-history-row small { font-size:13px; color:var(--muted); margin-top:5px }
+.ai-panel .confirm { margin:14px 0 0; cursor:pointer }
+.ai-panel input { accent-color:var(--accent-ink) }
+.ai-line { margin-top:14px }
+.ai-line span { margin:0 }
+#ai-progress { display:block; width:100%; height:6px; border:none; margin:9px 0; accent-color:var(--accent-ink); overflow:hidden; border-radius:4px; background:var(--paper-2) }
+#ai-progress::-webkit-progress-bar { background:var(--paper-2) }
+#ai-progress::-webkit-progress-value { background:var(--accent) }
+.ai-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px; margin:16px 0 }
+.ai-card { padding:16px; background:var(--paper); border-radius:12px }
+.ai-card strong { display:block; font:600 26px/1.35 var(--mono); margin-top:6px }
+.ai-strip { display:flex; gap:4px; margin:12px 0 }
+.ai-strip span { background:var(--line); height:12px; border-radius:3px; flex:1 }
+.ai-strip .received { background:#327461 }
+.ai-strip .missed { background:repeating-linear-gradient(120deg,var(--danger) 0 3px,#ffbb9b 3px 5px) }
+#ai-route.warn { color:var(--danger) }
+.ai-panel details { border-top:1px solid var(--line); margin-top:15px; padding-top:14px }
+.ai-history-row { padding:10px 0; display:grid; grid-template-columns:minmax(0,1fr) auto; gap:3px 12px; border-bottom:1px solid var(--line) }
+.ai-history-row small { grid-column:1/-1 }
+#ai-clear {margin-top:14px}
+@media(max-width:820px) {
+  .ai-panel { padding:16px }
+  .ai-controls { width:100% }
+  .ai-grid { grid-template-columns:1fr; gap:7px }
+  .ai-card { padding:12px; display:grid; grid-template-columns:1fr auto; align-items:center }
+  .ai-card strong { font-size:19px; margin:0 }
+  .ai-strip,.ai-card p { grid-column:1/-1 }
+  .ai-strip {margin:8px 0 2px}
+}
+
+.ai-panel .primary {transition:none}
+.ai-panel .primary:hover {background:var(--ink-2);color:var(--surface)}
+.ai-panel .primary:hover::before {background:var(--accent)}

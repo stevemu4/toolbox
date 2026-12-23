@@ -7,9 +7,9 @@
   <title>网络测速 · 轻工具</title>
   <meta name="description" content="测量当前设备的下载、上传和请求延迟，记录不同线路的表现。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/network.css?v=6">
+  <link rel="stylesheet" href="/assets/network.css?v=7">
   <script defer src="/assets/analytics.js?v=6"></script>
-  <script defer src="/assets/network.js?v=6"></script>
+  <script defer src="/assets/network.js?v=7"></script>
 </head>
 <body>
   <a class="skip" href="#measurement">跳到测速</a>
@@ -22,7 +22,7 @@
     <header>
       <span class="eyebrow">Network speed</span>
       <h1>网络测速</h1>
-      <p>先测国内，再测海外。连接节点后，也能对照上次关闭代理时的网速。</p>
+      <p>对比国内与海外网速，或单独检查 <a class="ai-jump" href="#ai">AI 连接稳定性 ↓</a></p>
     </header>
 
     <section class="workbench" aria-label="测速工作台" id="measurement">
@@ -84,6 +84,42 @@
         <progress id="progress" value="0" max="100" aria-label="测速进度"></progress>
         <p id="meta">国内请求也可能经过节点。全局代理下请参考已保存的直连基准。</p>
       </div>
+    </section>
+
+    <section id="ai" class="panel ai-panel" tabindex="-1" aria-labelledby="ai-title">
+      <div class="ai-top">
+        <div>
+          <h2 id="ai-title"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect width="24" height="24" rx="7" fill="currentColor"/><path d="M3 13h4l3-7 4 12 3-7 2 2h2" stroke="#ff7035" stroke-width="1.8" stroke-linejoin="round"/></svg>AI 连接稳定性</h2>
+          <p>Claude、Anthropic API 和 Gemini · 12 轮并发，9 次串行，约 1–3 分钟。</p>
+        </div>
+        <div class="ai-controls">
+          <button type="button" class="primary" id="ai-run" aria-describedby="ai-notice">开始连接检测</button>
+          <button type="button" class="stop" id="ai-stop" hidden>停止检测</button>
+        </div>
+      </div>
+      <label class="confirm"><input type="checkbox" id="ai-udp">同时检查 UDP 出口（WebRTC）</label>
+      <p id="ai-notice">沿用上方线路备注。检测站点和 Cloudflare 可见请求 IP。勾选后，Google 和 Cloudflare 还可见 UDP 出口，可能与代理不同。</p>
+      <p>响应率只衡量网络连通性。Gemini 返回验证页也可能计入响应。</p>
+      <div class="ai-line"><strong id="ai-status" role="status">等待检测</strong><span id="ai-total"></span></div>
+      <progress id="ai-progress" value="0" max="45" aria-label="AI 检测请求完成数"></progress>
+      <div id="ai-results" hidden>
+        <div class="ai-grid" id="ai-cards"></div>
+        <div class="ai-line"><strong id="ai-route"></strong><span id="ai-stun"></span></div>
+        <p id="ai-detail"></p>
+        <p id="ai-repeat"></p>
+        <div class="ai-line"><span id="ai-delta"></span><button type="button" class="secondary" id="ai-csv" hidden>导出脱敏 CSV</button></div>
+      </div>
+      <details>
+        <summary>如何理解检测结果</summary>
+        <p>每轮同时请求三个域名，等待上限 4 秒。随后依次请求，每个域名 3 次，上限 12 秒。记录从发起到收到响应头的时间，中位数只统计有效响应。浏览器可以复用连接，无法强制每次新建 TCP 或确认复用。另对 Claude 和 Gemini 各连续访问 3 次。</p>
+        <p>Claude 与 Anthropic API 检查公开 trace 接口。Gemini 测试首页 HEAD 请求，可能跟随 Google 跳转，跨域限制下无法核实状态码、验证页或出口。检测不用登录，不会发起对话。浏览器拦截、重定向或跨域限制也可能使检测失败。</p>
+        <p>比较 Cloudflare 首末出口、两个 trace 接口及可选的 Google 和 Cloudflare STUN 各 4 轮结果。未获取到 UDP 地址时无法判断该项。不同出口可能来自分流或双栈，相同也不能证明所有流量均受保护。网页无法查看 VPN 开关或模拟断线。</p>
+      </details>
+      <details id="ai-log" hidden>
+        <summary>最近检测 · 仅本机保留 10 次</summary>
+        <div id="ai-history"></div>
+        <button type="button" id="ai-clear" class="secondary">清除检测记录</button>
+      </details>
     </section>
 
     <section class="cn-base panel" id="cn-base" tabindex="-1">

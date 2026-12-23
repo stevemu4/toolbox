@@ -10,7 +10,7 @@
  *   region?: string, endIdentity?: Identity | null, route?: RouteResult, baseline?: Baseline | null}} SpeedRecord
  * @typedef {{name: string, down: number, up: number, seconds: number}} SpeedMode
  * @typedef {{begin: () => Promise<void>, end: (result: string) => void}} SpeedAnalytics
- * @typedef {{mode: HTMLSelectElement, target: HTMLSelectElement, 'cn-confirm':HTMLInputElement, 'cn-save':HTMLButtonElement, reference: HTMLSelectElement, candidate: HTMLSelectElement,
+ * @typedef {{'ai-run':HTMLButtonElement, 'ai-progress':HTMLProgressElement, 'ai-udp':HTMLInputElement, 'ai-clear':HTMLButtonElement, mode: HTMLSelectElement, target: HTMLSelectElement, 'cn-confirm':HTMLInputElement, 'cn-save':HTMLButtonElement, reference: HTMLSelectElement, candidate: HTMLSelectElement,
  *   progress: HTMLProgressElement, label: HTMLInputElement, 'baseline-confirm': HTMLInputElement,
  *   start: HTMLButtonElement, 'save-baseline': HTMLButtonElement, copy: HTMLButtonElement}} SpeedControls
  */
@@ -587,6 +587,7 @@ async function bandwidth(kind, mode, ownerSignal) {
 
 /** @param {boolean} running */
 function setRunning(running) {
+  $('ai-run').disabled = running;
   $('start').disabled = running;
   $('start').hidden = running;
   $('stop').hidden = !running;
@@ -855,3 +856,305 @@ renderBaseline();
 showMode();
 render();
 if (!persistence) $('copy-status').textContent = '本地历史暂不可用，测速后可复制记录保存。';
+
+// Browser-only diagnostics. Never forward probes through the toolbox backend.
+(() => {
+  const key = 'toolbox-ai-checks-v1';
+  const names = ['Claude', 'Anthropic API', 'Gemini'];
+  const urls = ['https://claude.ai/cdn-cgi/trace', 'https://api.anthropic.com/cdn-cgi/trace', 'https://gemini.google.com/', API + '/cdn-cgi/trace'];
+  const servers = ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'];
+  /** @typedef {{phase:string, round:number, target:number, state:string, ms:number, ip?:string, region?:string}} Sample */
+  /** @typedef {{date:string,label:string,rate:string,detail:string,signature:string}} Check */
+  /** @type {Check[]} */
+  let recent = [];
+  let csv = '';
+
+  /** @param {AbortSignal} signal @param {number} ms */
+  function wait(signal, ms) {
+    return new Promise(resolve => {
+      const finish = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', finish);
+        resolve(null);
+      };
+      const timer = setTimeout(finish, ms);
+      signal.addEventListener('abort', finish, {once:true});
+      if (signal.aborted) finish();
+    });
+  }
+
+  /** @param {AbortSignal} owner @param {number} target @param {string} phase @param {number} round @param {number} limit
+   * @returns {Promise<Sample>} */
+  async function probe(owner, target, phase, round, limit) {
+    owner.throwIfAborted();
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    owner.addEventListener('abort', abort, {once:true});
+    const timer = setTimeout(abort, limit);
+    const start = performance.now();
+    const elapsed = () => Math.max(1, Math.round(performance.now()-start));
+    const base = {target, phase, round};
+    try {
+      const gemini = target === 2;
+      const response = await fetch(urls[target] + '?nonce=' + makeNonce(), {
+        method:gemini ? 'HEAD' : 'GET', mode:gemini ? 'no-cors' : 'cors',
+        // Browsers require follow for opaque HEAD probes. No credentials on any hop.
+        redirect:gemini ? 'follow' : 'error',
+        credentials:'omit', cache:'no-store', referrerPolicy:'no-referrer', signal:controller.signal,
+      });
+      const ms = elapsed();
+      if (gemini && response.type === 'opaque') return {...base, ms, state:'收到响应'};
+      if (!response.ok) return {...base, ms, state:'HTTP ' + response.status};
+      if (gemini) return {...base, ms, state:'收到响应'};
+      const body = await response.text();
+      const ip = /^ip=([a-f0-9:.]+)\r?$/im.exec(body)?.[1];
+      const region = /^loc=([A-Z]{2})\r?$/m.exec(body)?.[1];
+      if (!validIP(ip)) return {...base, ms, state:'无法验证'};
+      return {...base, ms, state:'收到响应', ip:normalizedIP(ip), region};
+    } catch {
+      owner.throwIfAborted();
+      return {...base, ms:elapsed(), state:controller.signal.aborted ? '超时' : '失败或受限'};
+    } finally {
+      clearTimeout(timer);
+      owner.removeEventListener('abort', abort);
+    }
+  }
+
+  // One ICE gather per endpoint. No media capture, no peer or signaling service.
+  /** @param {AbortSignal} signal @param {number} server @param {number} round @returns {Promise<Sample>} */
+  function gather(signal, server, round) {
+    signal.throwIfAborted();
+    const start = performance.now();
+    return new Promise(resolve => {
+      /** @type {RTCPeerConnection | undefined} */
+      let pc;
+      let done = false;
+      const abort = () => finish('停止');
+      const timer = setTimeout(() => finish('超时'), 3800);
+      /** @param {string} state @param {string} [ip] */
+      function finish(state, ip) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        signal.removeEventListener('abort', abort);
+        pc?.close();
+        resolve({target:4+server, round, phase:'UDP', state, ip, ms:Math.round(performance.now()-start)});
+      }
+      signal.addEventListener('abort', abort, {once:true});
+      try {
+        const peer = pc = new RTCPeerConnection({iceServers:[{urls:servers[server]}]});
+        peer.onicecandidate = ({candidate:c}) => {
+          if (!c) return finish('无可见地址');
+          if (c.type === 'srflx' && c.protocol === 'udp' && validIP(c.address)) finish('收到响应', normalizedIP(c.address));
+        };
+        peer.createDataChannel('probe');
+        peer.createOffer().then(offer => done ? undefined : peer.setLocalDescription(offer))
+          .catch(() => finish('浏览器受限'));
+      } catch { finish('浏览器受限'); }
+    });
+  }
+
+  /** @param {Sample} s */
+  const ok = s => s.state === '收到响应';
+  /** @param {Sample[]} list */
+  const count = list => list.filter(ok).length;
+  /** @param {Sample[]} list */
+  const ratio = list => count(list) + '/' + list.length;
+  /** @param {Sample[]} list */
+  function middle(list) {
+    const t = list.filter(ok).map(s => s.ms).sort((a,b) => a-b);
+    const n = t.length;
+    return n ? Math.round((t[(n-1)>>1]+t[n>>1])/2) + ' ms' : '—';
+  }
+  /** @param {Sample[]} list */
+  function percent(list) {
+    return list.length ? Number((100*count(list)/list.length).toFixed(1)) + '%' : '—';
+  }
+  /** @param {Sample[]} concurrent @param {Sample[]} serial */
+  function draw(concurrent, serial) {
+    $('ai-progress').value = concurrent.length + serial.length;
+    $('ai-total').textContent = '并发响应 ' + ratio(concurrent) + ' · 串行 ' + ratio(serial);
+    $('ai-cards').replaceChildren(...names.map((name, i) => {
+      const group = concurrent.filter(s => s.target === i);
+      const seq = serial.filter(s => s.target === i);
+      const card = node('div', undefined, 'ai-card');
+      const strip = node('div', undefined, 'ai-strip');
+      strip.setAttribute('aria-hidden','true');
+      for (let j=0; j<12; j++) {
+        const sample = group[j];
+        const bar = node('span', '', !sample ? '' : ok(sample) ? 'received' : 'missed');
+        if (sample) bar.title = '第 ' + (j+1) + ' 轮 · ' + sample.state + ' · ' + sample.ms + ' ms';
+        strip.append(bar);
+      }
+      const timeouts = group.filter(s => s.state === '超时').length;
+      card.append(node('h3',name), node('strong',percent(group)), strip,
+        node('p', '并发响应 ' + ratio(group) + ' · 中位 ' + middle(group)),
+        node('p','超时 ' + timeouts + ' · 其他失败 ' + (group.length-count(group)-timeouts) + ' · 串行 ' + ratio(seq)));
+      return card;
+    }));
+  }
+
+  function loadChecks() {
+    try {
+      const data = JSON.parse(localStorage.getItem(key) || '[]');
+      if (Array.isArray(data)) recent = data.filter(x => x && ['date','label','detail','rate','signature'].every(k => typeof x[k] === 'string')).slice(0,10);
+    } catch { /* The current session remains usable. */ }
+  }
+  function showChecks() {
+    $('ai-log').hidden = !recent.length;
+    $('ai-history').replaceChildren(...recent.map(x => {
+      const row = node('div', undefined, 'ai-history-row');
+      row.append(node('span', x.date + (x.label ? ' · ' + x.label : '')), node('b', x.rate), node('small', x.detail));
+      return row;
+    }));
+  }
+  /** @param {string} ip */
+  async function signature(ip) {
+    if (!ip || !globalThis.crypto?.subtle) return '';
+    try {
+      let salt = localStorage.getItem(key+'-salt');
+      if (!salt) {
+        salt = makeNonce();
+        localStorage.setItem(key+'-salt',salt);
+      }
+      const hash = await crypto.subtle.digest('SHA-256',new TextEncoder().encode(salt + '|' + ip));
+      return Array.from(new Uint8Array(hash).slice(0,12), n => n.toString(16).padStart(2,'0')).join('');
+    } catch { return ''; }
+  }
+
+  /** @param {Sample[]} rows */
+  function prepareCsv(rows) {
+    const labels = [...names, 'Cloudflare HTTPS', 'Google STUN', 'Cloudflare STUN'];
+    const reference = rows.find(s => s.ip)?.ip;
+    csv = '\ufeff阶段,轮次,目标,结果,耗时毫秒,出口地区,与首个可读出口一致\r\n' +
+      rows.map(s => [s.phase,s.round,labels[s.target],s.state,s.ms,s.region||'',s.ip ? (s.ip===reference?'是':'否') : '未核实'].join(',')).join('\r\n');
+    $('ai-csv').hidden = false;
+  }
+  /** @param {AbortSignal} signal */
+  async function check(signal) {
+    /** @type {Sample[]} */
+    const concurrent = [];
+    /** @type {Sample[]} */
+    const serial = [];
+    /** @type {Sample[]} */
+    const repeated = [];
+    /** @type {Sample[]} */
+    const stun = [];
+    const useUDP = $('ai-udp').checked;
+    $('ai-status').textContent = '正在核对初始出口…';
+    const before = await probe(signal,3,'出口',1,5000);
+    for (let i=1;i<=12;i++) {
+      $('ai-status').textContent = '并发检测 · ' + i + '/12';
+      const tasks = names.map((_,k) => probe(signal,k,'并发',i,4000));
+      if (useUDP && i%3===0) tasks.push(gather(signal,0,i/3),gather(signal,1,i/3));
+      const samples = await Promise.all(tasks);
+      signal.throwIfAborted();
+      concurrent.push(...samples.slice(0,3));
+      stun.push(...samples.slice(3));
+      draw(concurrent, serial);
+      if (i<12) await wait(signal,1300);
+    }
+    const order = [0,2,1,2,1,0,1,0,2];
+    for (const [i,k] of order.entries()) {
+      $('ai-status').textContent = '串行复测 · ' + (i+1) + '/9';
+      serial.push(await probe(signal,k,'串行',i+1,12000));
+      draw(concurrent,serial);
+      if (i<8) await wait(signal,500);
+    }
+    for (let i=1;i<=3;i++) {
+      $('ai-status').textContent = '连续访问 · ' + i + '/3';
+      repeated.push(...await Promise.all([0,2].map(k => probe(signal,k,'连续',i,4000))));
+      if (i<3) await wait(signal,3000);
+    }
+    $('ai-status').textContent = '正在复核出口…';
+    const after = await probe(signal,3,'出口',2,5000);
+    const web = [before,...concurrent,...serial,...repeated,after];
+    const rows = web.concat(stun);
+    const ipSet = new Set(rows.filter(s => s.ip).map(s => s.ip));
+    const addresses = web.filter(s => s.ip);
+    const complete = [0,1].every(k => addresses.some(s => s.target===k)) && !!before.ip && !!after.ip;
+    const udpComplete = [4,5].every(k => stun.some(s => s.target===k && s.ip));
+    const region = countryName(addresses[0]?.region);
+    const route = ipSet.size > 1 ? '观察到不同出口' : !complete ? 'HTTPS 出口证据不足' :
+      useUDP && !udpComplete ? 'HTTPS 一致 · UDP 未核实' : (useUDP ? '已读 HTTPS 与 UDP 出口一致' : '已读 HTTPS 出口一致');
+    const sig = await signature(complete && ipSet.size===1 ? before.ip || '' : '');
+    signal.throwIfAborted();
+    $('ai-route').classList.toggle('warn',ipSet.size>1);
+    $('ai-route').textContent = route + (ipSet.size===1 && addresses.length ? ' · ' + region : '');
+    const udpSummary = useUDP ? 'UDP 取址 ' + ratio(stun) + '（Google ' + ratio(stun.filter(s=>s.target===4)) +
+      ' · Cloudflare ' + ratio(stun.filter(s=>s.target===5)) + '）' : '未选 UDP';
+    $('ai-stun').textContent = udpSummary;
+    $('ai-detail').textContent = 'HTTPS 读取 ' + addresses.length + ' 次 · Gemini 出口不可读。' +
+      (ipSet.size>1 ? '请核对分流、双栈和代理设置。' : '') +
+      (useUDP && count(stun)<stun.length ? '未返回地址可能与超时或浏览器限制有关，不能据此计算丢包率。' : '');
+    $('ai-repeat').textContent = '连续访问 · Claude ' + ratio(repeated.filter(s=>s.target===0)) + ' · Gemini ' + ratio(repeated.filter(s=>s.target===2));
+    prepareCsv(rows);
+    loadChecks();
+    const previous = recent[0];
+    const rate = percent(concurrent);
+    const detail = names.map((name,i) => {
+      const group = concurrent.filter(s=>s.target===i);
+      return name + ' ' + ratio(group) + ' / ' + middle(group);
+    }).join(' · ') + ' · 串行 ' + ratio(serial) + ' · ' + udpSummary + ' · ' + route;
+    const comparison = previous ? '上次并发响应率 ' + previous.rate + ' → 本次 ' + rate +
+      (sig && previous.signature ? (sig===previous.signature ? ' · 出口未变' : ' · 出口已变化') : ' · 跨次出口未核实') : '首次检测 · 下次可对照';
+    $('ai-delta').textContent = comparison;
+    recent.unshift({date:new Date().toLocaleString('zh-CN',{hour12:false}),label:$('label').value.trim().slice(0,60),detail,rate,signature:sig});
+    recent = recent.slice(0,10);
+    try { localStorage.setItem(key,JSON.stringify(recent)); }
+    catch { $('ai-delta').textContent += ' · 仅本页可见'; }
+    showChecks();
+    $('ai-status').textContent = '检测完成 · 并发响应率 ' + rate;
+  }
+
+  $('ai-run').addEventListener('click', async () => {
+    if (active) return;
+    const controller = active = new AbortController();
+    $('start').disabled = $('label').disabled = $('ai-udp').disabled = $('ai-clear').disabled = true;
+    renderDomestic();
+    $('ai-run').hidden = true;
+    $('ai-stop').hidden = false;
+    $('ai-stop').focus({preventScroll:true});
+    $('ai-csv').hidden = true;
+    $('ai-results').hidden = false;
+    for (const id of ['ai-route','ai-stun','ai-detail','ai-repeat','ai-delta']) $(id).textContent = '';
+    draw([],[]);
+    try {
+      await check(controller.signal);
+    } catch {
+      const cancelled = controller.signal.aborted;
+      controller.abort();
+      $('ai-status').textContent = (cancelled ? '已停止' : '检测中断') + ' · 未保存本次结果';
+    } finally {
+      active = null;
+      const focused = document.activeElement === $('ai-stop');
+      $('ai-run').hidden = false;
+      $('ai-run').textContent = '再次检测';
+      $('ai-stop').hidden = true;
+      $('start').disabled = $('label').disabled = $('ai-udp').disabled = $('ai-clear').disabled = false;
+      renderDomestic();
+      if (focused) $('ai-run').focus({preventScroll:true});
+    }
+  });
+  $('ai-stop').addEventListener('click', () => active?.abort());
+  $('ai-csv').addEventListener('click', () => {
+    const link = node('a');
+    link.href = URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));
+    link.download = 'AI-connection-' + Date.now() + '.csv';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href),10000);
+  });
+  $('ai-clear').addEventListener('click', () => {
+    if (!window.confirm('清除本机的 AI 检测记录？普通测速历史会保留。')) return;
+    try {
+      localStorage.removeItem(key);
+      localStorage.removeItem(key+'-salt');
+      recent = [];
+      showChecks();
+      $('ai-delta').textContent = '';
+      $('ai-status').textContent = '已清除检测记录';
+    } catch { $('ai-status').textContent = '未能清除，请检查浏览器存储权限'; }
+  });
+  loadChecks();
+  showChecks();
+})();
