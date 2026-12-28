@@ -31,6 +31,15 @@
           "value": "no-referrer"
         }
       ]
+    },
+    {
+      "source": "/network/*",
+      "headers": [
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; connect-src 'self' https://speed.cloudflare.com https://cdn.npmmirror.com https://claude.ai/cdn-cgi/trace https://api.anthropic.com/cdn-cgi/trace https://chatgpt.com/cdn-cgi/trace https://api.openai.com/cdn-cgi/trace https://api.openai.com/v1/models https://auth.openai.com/cdn-cgi/trace https://gemini.google.com https://generativelanguage.googleapis.com/v1beta/models https://aistudio.google.com https://www.google.com https://accounts.google.com https://consent.google.com https://1.1.1.1/cdn-cgi/trace https://ipv4.icanhazip.com https://ipv6.icanhazip.com https://v4.ident.me https://v6.ident.me https://edns.ip-api.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'"
+        }
+      ]
     }
   ]
 }

@@ -1,3 +1,27 @@
+# 网络诊断 V2.1 · 低频采样
+
+基于 bcefe01，发布入口为 https://tools.auspex-ai.cn/network/#ai 。此前测速说明附在后面，仅供沿革参考。
+
+## 维护方式
+
+页面与样式在 public/network/index.html 和 public/assets/network.css。脚本的唯一源文件位于 utilities/connection-speed/src/ 下。state 管理状态、探测目标和类型，diagnostics 管理响应分类、跨次比较与报告，history 维护持久化和展示，speed 管理带宽与负载，ai 管理 AI 请求、出口与隐私探测，controls 管理交互和取消。
+
+运行 `node utilities/connection-speed/build.mjs` 同步站点脚本与可独立打开的单文件版本。生成后的 public/assets/network.js 交给严格模式 tsc 检查。运行 `npm run verify` 验收。测试使用模拟服务，真实网络数据需另存。部署后核对 /network/ 的 Content-Security-Policy 响应头和八目标检测，不要只看本机构建结果。
+
+## 数据口径
+
+- 默认三个目标，可保存目标组合。快速 6 轮，深度 12 轮另加每目标两次串行复测。Claude 网页和 Anthropic API 只在奇数轮采样，每项目标快测 3 次、深测 6 次加 2 次串行，均无周期请求。勾选其中任意一项时，共用一组 Cloudflare 稳定性采样，快测 6 次或深测 12 次加 6 次周期复测，起止出口另查两次。独立统计并导出，不计入 AI 通过率。OpenAI API 和 Gemini API 保留原周期请求。
+- 上次 Anthropic 系列请求的发起时间保存在本机。重复测试时提示等待 5 分钟，可手动继续。未勾选这两项、普通测速及倒计时到期均不会触发 Claude 请求。禁用存储时提醒仅在当前页面生效。采用新采样策略的历史记录与旧策略分组。
+- 网页跨域只计收到响应。边缘 Trace 需成功且出口有效。模型列表不发额外查询参数，不携带凭据，结构化明确鉴权提示或符合预期的列表计通过。普通 403 可达但未验证，HTTP 拒绝和超时分别计数。
+- 以每个目标的有效请求计算中位数、P95 和相邻差。计时从发出请求至收到响应头，超时与异常另列。不能据此推断底层丢包、真实会话或账号风险。负载评级要求两方向各至少三个有效样本。
+- IP 地址按地址族对照。双栈、STUN 和 EDNS 均为可选。探测服务回显不能替代客户端分流和 DNS 日志。导出仅保留诊断所需字段，普通测速完整备份包含敏感字段。
+- 历史沿用旧存储键，原记录仅供阅读，不填充新通过率。AI 比较要求相同线路备注、目标集合、模式、独立或套件及可选探测组合。天数用本地日历，7 天和 30 天显示窗口内实际有效样本，最多保留 30 次 AI 记录。普通测速单独保留 50 次。
+- 主测试、取消流程、报告一致性、独立运行清理、跨线路排除与双栈无同族证据由 e2e/ai-connectivity.spec.cjs 覆盖。纯函数反例位于 tests/network-diagnostics.test.mjs。
+
+---
+
+## 旧版记录
+
 # T06 网络测速 · 实施记录
 
 基线为 8f20d16。修改源在 `public/network/index.html`、`public/assets/network.js` 和 `public/assets/network.css`，由原构建脚本同步到 `utilities/connection-speed/index.html`。此次保留原测速端点、两路并发、三档载荷、50 条上限和用户确认直连基准的流程。
