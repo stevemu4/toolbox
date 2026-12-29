@@ -67,6 +67,9 @@ async function runFullSuite(mode) {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('suite');
+  $('suite-bar').scrollIntoView({block:'nearest'});
+  $('show-exits').hidden=true;
+  $('latest-ai').hidden=true;
   const suiteStatus = optEl('suite-status');
   const priorTarget=$('target').value;
   $('target').value='both';
@@ -208,9 +211,19 @@ optEl('privacy-mask')?.addEventListener('change', () => {
 
 optEl('fast-ai')?.addEventListener('click',()=>{
   if(active)return;
-  $('ai-profile').value='quick';
-  $('ai').scrollIntoView();
+  const depth=$('ai-profile');
+  const previous=depth.value;
+  depth.value='quick';
+  depth.dispatchEvent(new Event('change'));
   $('ai-run').click();
+  if($('claude-reminder').hasAttribute('open')){
+    $('claude-reminder').addEventListener('close',()=>{
+      if(/** @type {HTMLDialogElement} */ ($('claude-reminder')).returnValue!=='continue'){
+        depth.value=previous;
+        depth.dispatchEvent(new Event('change'));
+      }
+    },{once:true});
+  }
 });
 $('ai-run').addEventListener('click', async () => {
   if (active) return;
@@ -220,13 +233,12 @@ $('ai-run').addEventListener('click', async () => {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('ai');
+  startPresentation();
+  $('ai').scrollIntoView({block:'start'});
   optEl('ai-stop')?.focus({ preventScroll: true });
   $('ai-results').hidden = false;
   for (const id of ['ai-route', 'ai-stun', 'ai-detail', 'ai-repeat', 'ai-delta']) $(id).textContent = '';
-  const profileEl = /** @type {HTMLSelectElement|null} */ (optEl('ai-profile'));
-  const rounds = profileEl?.value === 'quick' ? 6 : 12;
-  const activeTargets = AI_TARGETS.filter(t => selectedTargetIds.has(t.id));
-  renderAiCards(activeTargets.length ? activeTargets : AI_TARGETS, [], [], [], rounds);
+
   const watchdog = setTimeout(() => controller.abort(), 240000);
   try {
     await runAiDiagnostics(controller.signal,{acknowledged});

@@ -2,57 +2,101 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f2efe8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" media="(prefers-color-scheme:light)" content="#f2efe8">
+  <meta name="theme-color" media="(prefers-color-scheme:dark)" content="#151514">
   <title>网络测速与连接诊断 · 轻工具</title>
   <meta name="description" content="测量当前设备的下载、上传、空载与负载延迟（Bufferbloat）、8 大 AI 服务连通性与网络出口一致性。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/network.css?v=10">
+  <link rel="stylesheet" href="/assets/network.css?v=12">
   <script defer src="/assets/analytics.js?v=6"></script>
-  <script defer src="/assets/network.js?v=10"></script>
+  <script defer src="/assets/network.js?v=12"></script>
 </head>
 <body>
-  <a class="skip" href="#measurement">跳到测速</a>
-  <nav class="site-nav" aria-label="网站导航">
-    <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span class="brand-en">Toolbox</span></a>
-    <a class="back" href="/">← 工具目录</a>
-  </nav>
-  <div class="ruler" aria-hidden="true"></div>
+  <a class="skip" href="#overview">跳到测速</a>
+  <div class="page-head">
+    <div class="mast">
+      <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a>
+      <nav aria-label="测速页目录">
+        <a href="#overview" data-nav="overview" aria-current="location">网络测速</a>
+        <a href="#ai" data-nav="ai">AI 检测</a>
+        <a href="#privacy-tests" data-nav="privacy-tests">出口与隐私</a>
+        <a href="#records" data-nav="records">历史对比</a>
+      </nav>
+      <a class="return" href="/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4 M10 6l-6 6 6 6"/></svg>工具目录</a>
+    </div>
+    <div class="ruler" aria-hidden="true"></div>
+  </div>
   <main>
-    <header>
-      <span class="eyebrow">Network speed &amp; diagnostics</span>
-      <h1>网络测速与诊断</h1>
-      <p>看清带宽、负载下的响应和每个 AI 服务的连接表现。</p>
-      <nav class="jump" aria-label="测速页目录"><a href="#measurement">网络测速</a><a href="#ai">AI 检测</a><a href="#privacy-tests">出口与隐私</a><a href="#records">历史对比</a></nav>
+    <header id="overview">
+      <h1>网络测速与诊断<span aria-hidden="true"></span></h1>
+      <div class="tools"><a class="note-link" href="#notes" aria-label="线路备注"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 4H5q-2 0-2 2v13q0 2 2 2h13q2 0 2-2v-8 M18 3q2-2 3 0t-1 3L11 15l-4 1 1-4Z"/></svg>线路备注</a><label class="mask-toggle"><span>隐藏 IP</span><input role="switch" type="checkbox" id="privacy-mask"></label></div>
     </header>
-
-    <section class="panel suite-bar" aria-label="一键综合体检与节点管理" id="suite-bar">
-      <div class="suite-top">
-        <div class="suite-intro">
-          <h2><svg aria-hidden="true" width="38" height="22" viewBox="0 0 38 22"><path d="M1 12h8l4-9 7 17 5-12 3 4h9" fill="none" stroke="#ff5c15" stroke-width="2.6" stroke-linejoin="round"/></svg>网络体检</h2>
-          <p id="suite-desc">快速体检含国内外测速和 AI 检测。Claude 降频采样，由 Cloudflare 连续测量。</p>
+    <div class="workspace">
+      <form class="dial" id="settings">
+        <div class="meter">
+          <div class="numbers">
+            <h2><i class="live-dot" aria-hidden="true"></i><span id="dial-caption">等待测速</span></h2>
+            <div class="speed-value"><strong id="dial-value">0.0</strong><span>Mbps</span></div>
+            <div class="read-pair">
+              <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-6 6 6-6 6 6"/></svg><span id="side-name">上传</span><b id="side-speed">—</b><small>Mbps</small></div>
+              <div><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h4l3-8 5 16 3-8h5"/></svg><span>延迟</span><b id="side-ping">—</b><small>ms</small></div>
+            </div>
+          </div>
+          <div class="gauge"><svg id="scale" viewBox="0 0 480 262" aria-hidden="true"></svg></div>
         </div>
-        <div class="suite-actions">
-          <button type="button" class="primary" id="fast-ai">AI 快测</button>
-          <button type="button" class="secondary" id="suite-quick">快速体检</button>
+        <div class="dial-settings">
+          <div class="selects"><div><label class="sr" for="target">测速范围</label>
+        <select id="target">
+          <option value="both">国内 + 海外</option>
+          <option value="cn">仅国内</option>
+          <option value="global">仅海外</option>
+        </select>
+        </div><div><label class="sr" for="mode">测试模式</label>
+        <select id="mode">
+          <option value="light">省流量</option>
+          <option value="quick" selected>快速</option>
+          <option value="standard">标准</option>
+        </select>
+        </div></div>
+          <p id="mode-help"></p>
+          <div class="action-row">
+            <button type="submit" class="primary" id="start">开始测速</button>
+            <button type="button" class="stop" id="stop" hidden>停止测速</button>
+          </div>
+        </div>
+        <div class="speed-stage"><a id="speed-feedback" href="#measurement" hidden></a></div>
+        <progress id="meter-progress" max="100" value="0" aria-label="当前测速进度" hidden></progress>
+      </form>
+      <section class="service">
+        <div class="service-head">
+          <h2>AI 服务</h2>
+          <div class="picker">
+            <button type="button" id="choose" aria-controls="pick-menu" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10 M3 17h10m5 0h3 M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg><span id="pick-label">选择目标</span></button>
+            <div class="menu" id="pick-menu" hidden>
+              <div class="menu-head"><strong>选择检测目标</strong><button id="pick-done" type="button">完成</button></div>
+              <div id="pick-items"></div>
+              <p>至少保留一个目标，设置会自动保存。</p>
+              <a class="text-link" href="#ai">更多检测设置 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
+            </div>
+          </div>
+          <div class="quick-actions"><button type="button" class="primary" id="fast-ai" aria-describedby="quick-hint">AI 快测 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button><a id="quick-follow" class="primary" href="#ai" hidden>查看进度</a></div>
+        </div>
+        <div class="service-list" id="quick-list"></div>
+        <div class="service-end"><p id="quick-hint"></p><a id="latest-ai" class="text-link" href="#ai" hidden>查看检测结果 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
+      </section>
+      <section class="panel suite-bar" aria-label="综合体检" id="suite-bar">
+        <div class="suite-intro"><span class="pulse"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg></span><div><h2>综合体检</h2><p id="suite-desc">国内外测速、负载延迟和所选 AI 服务</p></div></div>
+        <div class="suite-actions"><button type="button" class="secondary" id="suite-quick">快速体检</button>
           <button type="button" class="secondary" id="suite-deep">深度体检</button>
           <button type="button" class="stop" id="suite-stop" hidden>停止当前诊断</button>
         </div>
-      </div>
-      <div class="suite-meta">
-        <div class="preset-bar" aria-label="常用节点快捷备注">
-          <label class="preset-label" for="label">线路备注</label>
-          <input id="label" placeholder="选填，便于跨日对比" maxlength="60" autocomplete="off">
-          <button type="button" class="chip-btn" id="forget-label" hidden>移除备注</button><div class="preset-chips" id="node-presets"></div>
-          <button type="button" class="chip-btn" id="node-preset-add">保存备注</button>
-        </div>
-        <label class="mask-toggle"><input type="checkbox" id="privacy-mask"><span>遮罩 IP</span></label>
-      </div>
-      <p id="suite-cooldown" class="cooldown-note" hidden></p>
-      <p id="suite-status" class="suite-status" role="status" hidden></p>
-    </section>
-
-    <section class="panel verdict-panel" id="verdict-panel" hidden aria-labelledby="verdict-title">
+        <p id="suite-cooldown" class="cooldown-note" hidden></p>
+        <p id="suite-status" class="suite-status" role="status" hidden></p>
+        <div id="suite-links" hidden><a href="#measurement">查看网速</a><a href="#ai">查看 AI 检测</a></div>
+      </section>
+    </div>
+    <div id="speed-verdict"><section class="panel verdict-panel" id="verdict-panel" hidden aria-labelledby="verdict-title">
       <div class="verdict-head">
         <div>
           <h2 id="verdict-title">本轮诊断</h2>
@@ -64,40 +108,25 @@
         </div>
       </div>
       <div class="bg-warning" id="bg-warning" role="alert" hidden></div>
-      <div class="verdict-grid" id="verdict-cards"></div>
-      <details class="verdict-rules" open><summary>本轮分析与建议</summary><div class="verdict-qa" id="verdict-answers"></div></details>
+      <div id="diagnosis-grid"><div class="verdict-grid" id="verdict-cards"></div></div>
+      <details class="verdict-rules"><summary>本轮分析与建议</summary><div id="diagnosis-details"></div><div class="verdict-qa" id="verdict-answers"></div></details>
       <details class="verdict-rules" id="verdict-rules">
         <summary>查看统计口径</summary>
         <div id="verdict-rule-detail"></div>
       </details>
     </section>
 
-    <section class="workbench" aria-label="测速工作台" id="measurement">
-      <form class="settings panel" id="settings">
-        <h2><span class="step" aria-hidden="true">A</span>测速设置</h2>
-        <label for="target">测速范围</label>
-        <select id="target">
-          <option value="both">国内 + 海外</option>
-          <option value="cn">仅国内</option>
-          <option value="global">仅海外</option>
-        </select>
-        <label for="mode">测试模式</label>
-        <select id="mode">
-          <option value="light">省流量</option>
-          <option value="quick" selected>快速</option>
-          <option value="standard">标准</option>
-        </select>
-        <p id="mode-help">预计最多 60 MB，另计协议开销。</p>
-
-        <p class="baseline-link"><a id="base-link" href="#cn-base">首次使用？先测直连基准 ↓</a></p>
-        <div class="action-row">
-          <button type="submit" class="primary" id="start">开始测速</button>
-          <button type="button" class="stop" id="stop" hidden>停止测速</button>
+    </div>
+    <div id="notes" class="preset-bar" aria-label="常用节点快捷备注">
+          <label class="preset-label" for="label"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 4H5q-2 0-2 2v13q0 2 2 2h13q2 0 2-2v-8 M18 3q2-2 3 0t-1 3L11 15l-4 1 1-4Z"/></svg>线路备注</label>
+          <input id="label" placeholder="可选，便于对比" maxlength="60" autocomplete="off">
+          <button type="button" class="chip-btn" id="forget-label" hidden>移除备注</button><div class="preset-chips" id="node-presets"></div>
+          <button type="button" class="chip-btn" id="node-preset-add">保存备注</button>
         </div>
-      </form>
 
+    <details class="workbench" id="measurement"><summary>测速详情<span id="reading-note">国内与海外读数、延迟曲线和负载表现</span></summary>
       <div class="readout panel">
-        <div class="readout-head"><h2><span class="live-dot" aria-hidden="true"></span>实时读数</h2><span id="traffic">尚未消耗测速流量</span></div>
+        <div class="readout-head"><h2>实时读数</h2><span id="traffic">尚未消耗测速流量</span></div>
         <div id="domestic">
           <h3 class="lane">国内 <span>npmmirror</span><small id="cn-state">等待开始</small></h3>
           <div class="metrics">
@@ -136,26 +165,35 @@
         <progress id="progress" value="0" max="100" aria-label="测速进度"></progress>
         <p id="meta">国内请求也可能经过节点。全局代理下请参考已保存的直连基准。</p>
       </div>
-    </section>
+      <a class="text-link" id="base-link" href="#cn-base">设置国内直连基准 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a></details>
+
+
+    <details class="help panel">
+      <summary>测速方法与结果说明</summary>
+      <p>国内使用 cdn.npmmirror.com 的公开文件，记录首轮请求后取三次小请求的中位延迟，再单连接下载 1 MB 或 4 MB。只测下载与延迟。结果反映当前访问该镜像的速度，CDN 调度和分流均会影响读数，无法据此确定物理机房或宽带上限。</p>
+      <p>海外目标为 speed.cloudflare.com，结果仅代表到本次接入机房的速度。空载延迟记录首轮请求与后续 7–10 次往返时间的 P50/P90/P95/Jitter，并在可读取时列出服务端计时。下载和上传阶段并发进行两路传输，同时运行低开销负载延迟探针测量 Bufferbloat（不计入传输字节）。Mbps 除以 8 即为 MB/s。</p>
+      <p>曲线显示当前阶段已完成传输量除以该阶段已用时间。每批传输完成或计时器更新时采样，横向间距不等于经过的时间。只保留最近 90 个点，切换到上传时重新绘制。</p>
+      <p>测速载荷受所选模式限制，协议开销另计。计量网络可选省流量模式。停止、超时或失败的测试不写入历史。比较时尽量保持模式、机房及其他网络活动一致。</p>
+    </details>
 
     <section id="ai" class="panel ai-panel" tabindex="-1" aria-labelledby="ai-title">
       <div class="ai-top">
         <div>
           <h2 id="ai-title"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect width="24" height="24" rx="7" fill="currentColor"/><path d="M3 13h4l3-7 4 12 3-7 2 2h2" stroke="#ff7035" stroke-width="1.8" stroke-linejoin="round"/></svg>AI 服务与出口</h2>
-          <p>可选 8 个目标。边缘请求、网关鉴权和跨域响应分开统计。</p>
+          <p id="ai-context">各项结果按检测范围分别统计。</p>
         </div>
-        <div class="ai-controls">
-          <button type="button" class="primary" id="ai-run" aria-describedby="ai-notice">开始连接检测</button>
+        <div class="ai-controls"><button type="button" class="secondary" id="ai-edit" aria-controls="ai-options" aria-expanded="true" hidden>检测设置</button>
+          <button type="button" class="primary" id="ai-run" aria-describedby="ai-notice">开始 AI 检测</button>
           <button type="button" class="stop" id="ai-stop" hidden>停止检测</button>
         </div>
       </div>
 
-      <div class="ai-config">
+      <div class="ai-options" id="ai-options"><div class="ai-config">
         <div class="ai-profile-row">
           <label for="ai-profile">检测深度</label>
           <select id="ai-profile">
-            <option value="quick">快速检测（6 轮并发，约 15–30 秒）</option>
-            <option value="deep">深度检测（12 轮并发、串行与周期复测）</option>
+            <option value="quick">快速 · 6 轮，约 15–30 秒</option>
+            <option value="deep">深度 · 12 轮及后续复测</option>
           </select>
         </div>
         <p id="cadence-note">Claude 网页和 Anthropic API 每项快测 3 次，深测 8 次。Cloudflare 分别采样 6 次和 18 次，单独统计线路稳定性。</p>
@@ -163,20 +201,23 @@
           <summary id="target-summary">选择检测目标</summary>
           <div class="ai-target-picks" id="ai-target-picks"></div>
         </details>
-        <details class="privacy-optin-box" id="privacy-tests"><summary>可选隐私检测 · 双栈、WebRTC、DNS</summary>
+
+      </div>
+
+      <details class="privacy-optin-box" id="privacy-tests"><summary>可选隐私检测 · 双栈、WebRTC、DNS</summary><a class="text-link" href="#egress-results" id="show-exits" hidden>查看 AI 出口结果</a> <a class="text-link" href="#route">查看测速出口与基准 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
           <p class="optin-title">可选隐私与出口增强探测（默认关闭，勾选后会向相应第三方发起请求）</p>
           <label class="confirm"><input type="checkbox" id="ai-ipstack"><span>多源 IPv4 / IPv6 出口交叉校验（请求 1.1.1.1、icanhazip、ident.me，核验分流与双栈状态）</span></label>
           <label class="confirm"><input type="checkbox" id="ai-udp"><span>同时检查 UDP 出口（WebRTC / Google &amp; Cloudflare STUN，完整收集公网与局域网候选）</span></label>
           <label class="confirm"><input type="checkbox" id="ai-dns"><span>DNS 解析路径 / EDNS 探测（请求 edns.ip-api.com，可能复用 DNS 缓存，可能暴露解析器与运营商子网）</span></label>
-        </details>
+        </details><p id="ai-notice">AI 快测与体检使用这里选中的目标和可选检测。请求不带账号凭据。跨域响应无法核实状态码、验证码或出口。少量样本的 P95 仅供参考。</p>
       </div>
-
       <p id="ai-cooldown" class="cooldown-note" hidden></p>
-      <p id="ai-notice">AI 快测与体检使用这里选中的目标和可选检测。请求不带账号凭据。跨域响应无法核实状态码、验证码或出口。少量样本的 P95 仅供参考。</p>
       <div class="ai-line"><strong id="ai-status" role="status">等待检测</strong><span id="ai-total"></span></div>
       <progress id="ai-progress" value="0" max="100" aria-label="AI 检测请求完成数"></progress>
 
+      <div id="ai-verdict"></div>
       <div id="ai-results" hidden>
+        <div class="ai-grid" id="ai-cards"></div>
         <section id="cf-stability" hidden aria-label="Cloudflare 线路采样">
           <div class="cf-heading"><strong>Cloudflare 稳定性</strong><span id="cf-samples"></span></div>
           <div id="cf-strip" class="ai-strip" aria-hidden="true"></div>
@@ -185,7 +226,7 @@
         </section>
         <div class="ai-chart-box" id="ai-chart-box" hidden>
           <div class="ai-chart-head">
-            <strong>每轮延迟变化曲线与异常标记</strong>
+            <strong>延迟变化</strong>
             <div class="ai-chart-legend">
               <span><i class="dot-anth"></i>Anthropic</span>
               <span><i class="dot-oai"></i>OpenAI</span>
@@ -193,17 +234,22 @@
               <span><i class="dot-anom"></i>超时 / 异常 / 出口变化</span>
             </div>
           </div>
-          <div class="ai-chart-svg-wrap" id="ai-chart"></div>
+          <div class="ai-chart-svg-wrap" id="ai-chart" aria-describedby="ai-chart-note" tabindex="0" role="group" aria-label="延迟曲线，用左右方向键查看每轮数据"></div>
+          <div class="sample-bar">
+            <button type="button" id="prev-round" aria-label="上一轮">‹</button>
+            <output id="round-info" aria-live="polite"></output>
+            <button type="button" id="next-round" aria-label="下一轮">›</button>
+          </div>
           <p class="ai-chart-note" id="ai-chart-note"></p>
         </div>
 
-        <div class="ai-grid" id="ai-cards"></div>
 
-        <div class="egress-box">
+
+        <div class="egress-box" id="egress-results"><h3>AI 出口与隐私</h3>
           <div class="ai-line"><strong id="ai-route"></strong><span id="ai-stun"></span></div>
           <p id="ai-detail"></p>
           <p id="ai-repeat"></p>
-          <div class="egress-table-wrap" id="ai-egress-wrap" hidden>
+          <div class="egress-table-wrap" tabindex="0" aria-label="各目标出口详情" role="region" id="ai-egress-wrap" hidden>
             <table class="data-table" id="ai-egress-table">
               <thead>
                 <tr><th>域名 / 目标</th><th>探测层级</th><th>出口 IP</th><th>地区 / 机房</th><th>协议 / TLS</th><th>一致性</th></tr>
@@ -212,7 +258,7 @@
             </table>
           </div>
           <div class="privacy-grid" id="ai-privacy-grid" hidden></div>
-          <div class="epistemic-grid">
+          <details><summary>这些结果能说明什么？</summary><div class="epistemic-grid">
             <div>
               <h4>直接实测（Observed）</h4>
               <p id="ep-observed">各可读端点 HTTP 状态、延迟分布（首轮、后续、P50、P95、相邻差）、Trace 出口 IP 与协议版本、已勾选的第三方回执。</p>
@@ -225,7 +271,7 @@
               <h4>浏览器无法验证（Unverifiable）</h4>
               <p id="ep-unverifiable">底层 ICMP/TCP 真实丢包率、Shadowrocket 分流表、各 AI 域名真实 DNS 路径、无 CORS 网页验证码、账号风控及公司内网。</p>
             </div>
-          </div>
+          </div></details>
         </div>
 
         <div class="ai-line ai-export-bar">
@@ -245,10 +291,23 @@
         <p>请求超时率不能代替底层丢包率。同族地址分别比较。DNS 只展示探测服务回执，无法确定单个 AI 域名的解析路径。无结果不能排除泄露。</p>
       </details>
 
-      <details id="ai-log" hidden>
-        <summary>最近 AI 诊断记录 · 仅本机保留 30 次</summary>
-        <div id="ai-history"></div>
-        <button type="button" id="ai-clear" class="secondary">清除检测记录</button>
+      </section>
+
+
+    <section id="route" class="route panel" aria-labelledby="route-title">
+      <div class="section-head"><h2 id="route-title"><span class="step" aria-hidden="true">C</span>海外出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
+      <dl class="identity">
+        <div><dt>出口 IP</dt><dd id="exit-ip">—</dd></div>
+        <div><dt>出口估计地区</dt><dd id="exit-region">—</dd></div>
+        <div><dt>Cloudflare 机房</dt><dd id="server-colo">—</dd></div>
+      </dl>
+      <p id="route-detail">测试前后各查询一次出口。使用 VPN 或分流客户端时，可在客户端连接记录中核对测速域名。</p>
+      <details>
+        <summary>设置海外出口基准</summary>
+        <p id="baseline-info"></p>
+        <label class="confirm"><input type="checkbox" id="baseline-confirm" disabled>我确认本次完整测试时已关闭 VPN 或代理</label>
+        <button type="button" class="secondary" id="save-baseline" disabled>将本次设为基准</button>
+        <p id="baseline-status" role="status"></p>
       </details>
     </section>
 
@@ -258,21 +317,28 @@
       <button type="button" class="secondary" id="cn-save" disabled>测量并保存国内基准</button></div>
     </section>
 
+
     <section id="records" class="history-section" aria-labelledby="history-title">
       <div class="section-head">
         <div><h2 id="history-title"><span class="step" aria-hidden="true">B</span>历史趋势与测速记录</h2><p>最近 50 次完整海外测速与最近 30 次 AI 诊断，支持今日/昨日趋势、节点横向对比与时段稳定性分析。</p></div>
       </div>
+
+      <details id="ai-log" hidden>
+        <summary>最近 AI 诊断记录 · 仅本机保留 30 次</summary>
+        <div id="ai-history"></div>
+        <button type="button" id="ai-clear" class="secondary">清除检测记录</button>
+      </details>
 
       <div id="trend-panel" class="panel trend-panel" hidden>
         <div class="trend-head">
           <h3>趋势与节点横向对比</h3>
           <span id="trend-day-delta" class="trend-delta"></span>
         </div>
-        <div class="egress-table-wrap" id="service-trend"></div>
+        <div class="egress-table-wrap" tabindex="0" aria-label="服务趋势" role="region" id="service-trend"></div>
         <div class="trend-grid">
           <div class="trend-block">
-            <h4>同设置线路对比 · 按 AI 通过率排序</h4>
-            <div class="egress-table-wrap">
+            <h4>同设置线路对比</h4>
+            <div class="egress-table-wrap" tabindex="0" role="region" aria-label="线路对比">
               <table class="data-table" id="node-compare-table">
                 <thead>
                   <tr><th>线路备注</th><th>记录数</th><th>中位下载</th><th>空载 P50</th><th>Bufferbloat</th><th>AI 已验证率</th></tr>
@@ -316,34 +382,13 @@
       <div id="history"></div>
     </section>
 
-    <section class="route panel" aria-labelledby="route-title">
-      <div class="section-head"><h2 id="route-title"><span class="step" aria-hidden="true">C</span>海外出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
-      <dl class="identity">
-        <div><dt>出口 IP</dt><dd id="exit-ip">—</dd></div>
-        <div><dt>出口估计地区</dt><dd id="exit-region">—</dd></div>
-        <div><dt>Cloudflare 机房</dt><dd id="server-colo">—</dd></div>
-      </dl>
-      <p id="route-detail">测试前后各查询一次出口。使用 VPN 或分流客户端时，可在客户端连接记录中核对测速域名。</p>
-      <details>
-        <summary>设置海外出口基准</summary>
-        <p id="baseline-info"></p>
-        <label class="confirm"><input type="checkbox" id="baseline-confirm" disabled>我确认本次完整测试时已关闭 VPN 或代理</label>
-        <button type="button" class="secondary" id="save-baseline" disabled>将本次设为基准</button>
-        <p id="baseline-status" role="status"></p>
-      </details>
-    </section>
-    <details class="help panel">
-      <summary>测速方法与结果说明</summary>
-      <p>国内使用 cdn.npmmirror.com 的公开文件，记录首轮请求后取三次小请求的中位延迟，再单连接下载 1 MB 或 4 MB。只测下载与延迟。结果反映当前访问该镜像的速度，CDN 调度和分流均会影响读数，无法据此确定物理机房或宽带上限。</p>
-      <p>海外目标为 speed.cloudflare.com，结果仅代表到本次接入机房的速度。空载延迟记录首轮请求与后续 7–10 次往返时间的 P50/P90/P95/Jitter，并在可读取时列出服务端计时。下载和上传阶段并发进行两路传输，同时运行低开销负载延迟探针测量 Bufferbloat（不计入传输字节）。Mbps 除以 8 即为 MB/s。</p>
-      <p>曲线显示当前阶段已完成传输量除以该阶段已用时间。每批传输完成或计时器更新时采样，横向间距不等于经过的时间。只保留最近 90 个点，切换到上传时重新绘制。</p>
-      <p>测速载荷受所选模式限制，协议开销另计。计量网络可选省流量模式。停止、超时或失败的测试不写入历史。比较时尽量保持模式、机房及其他网络活动一致。</p>
-    </details>
-  </main>
+
+    </main>
+  <div id="notice" role="status" hidden></div>
   <dialog id="claude-reminder" aria-labelledby="cooldown-title" aria-describedby="cooldown-details">
     <form method="dialog">
       <div class="cooldown-top"><span class="pill warn">5 分钟提醒</span><strong id="cooldown-clock"></strong></div>
-      <h2 id="cooldown-title">稍后再检测 Claude？</h2>
+      <h2 id="cooldown-title">现在再次检测 Claude？</h2>
       <p id="cooldown-details">刚才已请求过 Claude 网页或 Anthropic API。建议等倒计时结束再测，也可以取消勾选这两项后测试其他服务。</p>
       <div class="cooldown-actions">
         <button class="primary" value="cancel" autofocus>稍后再测</button>
@@ -351,6 +396,6 @@
       </div>
     </form>
   </dialog>
-  <footer><span>轻工具 <i>/</i> 网络测速与诊断</span><a href="/privacy/">隐私说明</a></footer>
+  <footer><a href="#overview">回到顶部 ↑</a><span>轻工具 <i>/</i> 网络测速与诊断</span><a href="/privacy/">隐私说明</a></footer>
 </body>
 </html>

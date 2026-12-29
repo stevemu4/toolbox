@@ -1266,6 +1266,7 @@ function renderServiceTrend(){
   el.append(node('p',ref.label+' · '+ref.profile+' · 仅统计同设置、前台完成的最近 30 次记录。各时段取每次中位数的中位值。'),table);
 }
 
+let compareColumn=5, compareAscending=false;
 function renderTrends() {
   const panel = optEl('trend-panel');
   if (!panel) return;
@@ -1281,7 +1282,14 @@ function renderTrends() {
   if (tbody) {
     tbody.replaceChildren();
     const rows = buildNodeComparison(matchingSpeed(history,false).filter(x=>x.label), matchingAI(aiHistory,false).filter(x=>x.label))
-      .sort((a,b)=>(b.avgAiRate??-1)-(a.avgAiRate??-1) || (a.medianPing??Infinity)-(b.medianPing??Infinity));
+      .sort((a,b)=>{
+        const order=compareAscending?1:-1;
+        if(!compareColumn)return order*a.label.localeCompare(b.label,'zh-CN');
+        const x=[a.count,a.medianDown,a.medianPing,a.medianBloat,a.avgAiRate][compareColumn-1];
+        const y=[b.count,b.medianDown,b.medianPing,b.medianBloat,b.avgAiRate][compareColumn-1];
+        if(x==null || y==null)return Number(x==null)-Number(y==null);
+        return (x-y)*order || (a.medianPing??Infinity)-(b.medianPing??Infinity);
+      });
     if(!rows.length){
       const tr=node('tr'), cell=node('td','填写线路备注后，这里会按线路汇总结果。');
       cell.colSpan=6;tr.append(cell);tbody.append(tr);
@@ -1437,6 +1445,18 @@ function metric(kind, mbps) {
 function setRunning(kind) {
   const running = Boolean(kind);
   activeKind = typeof kind === 'string' ? kind : (kind ? 'speed' : null);
+  if(typeof document.querySelectorAll==='function'){
+    $('quick-follow').hidden=activeKind!=='ai';
+    $('fast-ai').hidden=activeKind==='ai';
+    $('suite-links').hidden=activeKind!=='suite';
+    document.body.classList.toggle('probing',activeKind==='ai');
+    document.body.classList.toggle('testing',running);
+    if(activeKind==='speed'||activeKind==='suite')$('measurement').setAttribute('open','');
+    if(running){
+      $(activeKind==='ai'?'ai-verdict':'speed-verdict').append($('verdict-panel'));
+      $(activeKind==='ai'?'diagnosis-details':'diagnosis-grid').append($('verdict-cards'));
+    }
+  }
   $('start').disabled = running;
   $('start').hidden = activeKind === 'speed';
   $('stop').hidden = activeKind !== 'speed';
@@ -2250,6 +2270,26 @@ async function runDnsProbe(owner, exitCountryCode) {
   }
 }
 
+let roundIndex=1;
+/** @param {number} requested */
+function showRound(requested){
+  if(!chartData || !document.querySelector)return;
+  const {samples,count,drift}=chartData;
+  roundIndex=Math.max(1,Math.min(count,requested));
+  const rows=samples.filter(r=>r.round===roundIndex);
+  const hits=rows.map(r=>r.targetName+' '+((r.verified||r.code==='opaque-reachable')?fmt(r.ms)+' ms':r.state));
+  const output=$('round-info');
+  output.replaceChildren(node('strong','第 '+roundIndex+' 轮'+(drift.has(roundIndex)?' · 出口变化':'')),node('span',hits.join('  /  ')||'等待采样'));
+  const x=64+(roundIndex-1)*($('ai-chart').clientWidth-82)/Math.max(1,count-1);
+  const cursor=document.querySelector('#ai-chart .round-cursor');
+  cursor?.setAttribute('x1',String(x));cursor?.setAttribute('x2',String(x));
+  for(const [id,off] of [['prev-round',roundIndex===1],['next-round',roundIndex===count]]){
+    $(String(id)).setAttribute('aria-disabled',String(off));
+  }
+}
+
+/** @type {{samples:AiSample[],count:number,drift:Set<number>}|null} */
+let chartData=null;
 /** Render native SVG latency curve & anomaly markers across rounds.
  * @param {AiSample[]} concurrent @param {number} totalRounds @param {Set<number>} driftRounds */
 function renderAiChart(concurrent, totalRounds, driftRounds) {
@@ -2263,58 +2303,68 @@ function renderAiChart(concurrent, totalRounds, driftRounds) {
     return;
   }
   box.hidden = false;
-  const W = 860, H = 186, padL = 44, padR = 16, padT = 16, padB = 26;
+  chartData={samples:concurrent,count:totalRounds,drift:driftRounds};
+  const W = host.clientWidth || 640, H = W<500?180:218, padL = 64, padR = 18, padT = 16, padB = 30;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const rounds = Math.max(2, totalRounds);
-  const maxMs = Math.max(500, ...concurrent.map(s => s.ms)) * 1.12;
+  const maxMs = Math.ceil(Math.max(50, ...concurrent.map(s => s.ms)) * 1.12 / 20) * 20;
   const xOf = (/** @type {number} */ r) => padL + ((r - 1) / (rounds - 1)) * plotW;
   const yOf = (/** @type {number} */ ms) => padT + plotH - (Math.min(ms, maxMs) / maxMs) * plotH;
 
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '每轮延迟变化曲线图' });
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '每轮延迟变化曲线图', 'aria-describedby':'ai-chart-note' });
   // Gridlines & Y labels
   for (const frac of [0, 0.5, 1]) {
     const val = Math.round(maxMs * frac);
     const y = yOf(val);
-    svg.append(svgEl('line', { x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1), stroke: '#d9d3c6', 'stroke-dasharray': frac ? '3 4' : '' }));
-    const label = svgEl('text', { x: padL - 6, y: (y + 4).toFixed(1), 'text-anchor': 'end', fill: '#6b665c', 'font-size': 10, 'font-family': 'monospace' });
+    svg.append(svgEl('line', { x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1), stroke: 'var(--border)', 'stroke-dasharray': frac ? '3 4' : '' }));
+    const label = svgEl('text', { x: padL - 6, y: (y + 4).toFixed(1), 'text-anchor': 'end', fill: 'var(--sub)', 'font-size': 12 });
     label.textContent = val + 'ms';
     svg.append(label);
   }
   // X labels
   for (let r = 1; r <= rounds; r++) {
-    if (rounds > 8 && r !== 1 && r !== rounds && r % 2 !== 0) continue;
+    const stride=Math.max(1,Math.ceil(36*(rounds-1)/Math.max(1,plotW)));
+    if (r!==1 && r!==rounds && ((r-1)%stride || rounds-r<stride))continue;
     const x = xOf(r);
-    const label = svgEl('text', { x: x.toFixed(1), y: H - 6, 'text-anchor': 'middle', fill: '#6b665c', 'font-size': 10, 'font-family': 'monospace' });
+    const label = svgEl('text', { x: x.toFixed(1), y: H - 6, 'text-anchor': 'middle', fill: 'var(--sub)', 'font-size': 12 });
     label.textContent = 'R' + r;
     svg.append(label);
   }
   // Egress drift vertical markers
   for (const r of driftRounds) {
     const x = xOf(r);
-    svg.append(svgEl('line', { x1: x.toFixed(1), y1: padT, x2: x.toFixed(1), y2: padT + plotH, stroke: '#a3311f', 'stroke-width': 1.5, 'stroke-dasharray': '4 2' }));
+    svg.append(svgEl('line', { x1: x.toFixed(1), y1: padT, x2: x.toFixed(1), y2: padT + plotH, stroke: 'var(--bad)', 'stroke-width': 1.5, 'stroke-dasharray': '4 2' }));
   }
 
   // Family curves (median per round)
   const families = [
-    { key: 'anthropic', color: '#ff4f00' },
-    { key: 'openai', color: '#246b57' },
-    { key: 'google', color: '#2c5aa0' },
+    { key:'anthropic',color:'var(--curve)',label:'Anthropic',symbol:'●',dash:'' },
+    { key:'openai',color:'var(--pass)',label:'OpenAI',symbol:'■',dash:'7 4' },
+    { key:'google',color:'var(--blue)',label:'Google / Gemini',symbol:'◆',dash:'3 4' },
   ];
+  const legend=box.querySelector?.('.ai-chart-legend');
+  legend?.replaceChildren();
+  const values=[];
   for (const fam of families) {
+    if(!concurrent.some(s=>s.family===fam.key))continue;
+    legend?.append(node('span',fam.symbol+' '+fam.label,'legend-'+fam.key));
+    const series=[];
     /** @type {string[]} */
     const pts = [];
     for (let r = 1; r <= rounds; r++) {
       const vals = concurrent.filter(s => s.family === fam.key && s.round === r && (s.verified||s.code==='opaque-reachable')).map(s => s.ms).sort((a, b) => a - b);
       if (vals.length) {
         const med = percentile(vals, 50);
+        const x=xOf(r),y=yOf(med);
+        series.push('第'+r+'轮 '+fmt(med)+' ms');
+        svg.append(fam.key==='anthropic'?svgEl('circle',{cx:x,cy:y,r:4,fill:fam.color}):
+          svgEl('rect',{x:x-3.5,y:y-3.5,width:7,height:7,fill:fam.color,transform:'rotate('+(fam.key==='google'?45:0)+' '+x+' '+y+')'}));
         pts.push(xOf(r).toFixed(1) + ',' + yOf(med).toFixed(1));
       }
     }
+    values.push(fam.label+' '+(series.join('，')||'暂无有效样本'));
     if (pts.length >= 2) {
-      svg.append(svgEl('polyline', { fill: 'none', stroke: fam.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round', points: pts.join(' ') }));
-    } else if (pts.length === 1) {
-      const [cx, cy] = pts[0].split(',');
-      svg.append(svgEl('circle', { cx, cy, r: 3.5, fill: fam.color }));
+      svg.append(svgEl('polyline', { fill: 'none', stroke: fam.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round','stroke-dasharray':fam.dash||'none', points: pts.join(' ') }));
     }
   }
 
@@ -2325,10 +2375,14 @@ function renderAiChart(concurrent, totalRounds, driftRounds) {
       anomalyCount++;
       const cx = xOf(s.round).toFixed(1);
       const cy = yOf(s.ms).toFixed(1);
-      svg.append(svgEl('circle', { cx, cy, r: 4.5, fill: '#a3311f', stroke: '#fbfaf6', 'stroke-width': 1.5 }));
+      svg.append(svgEl('circle', { cx, cy, r: 4.5, fill: 'var(--bad)', stroke: 'var(--bg-cell)', 'stroke-width': 1.5 }));
     }
   }
+  if(anomalyCount||driftRounds.size)legend?.append(node('span','异常或出口变化','danger'));
+  svg.setAttribute('aria-label','各轮有效延迟中位数。'+values.join('。'));
+  svg.append(svgEl('line',{class:'round-cursor',y1:padT,y2:H-padB,stroke:'var(--sub)','stroke-dasharray':'3 4','stroke-width':1}));
   host.replaceChildren(svg);
+  showRound(roundIndex);
   if (noteEl) {
     noteEl.textContent = '各服务商按轮次显示有效耗时中位数。Claude 系列仅在奇数轮采样，跨域响应只代表收到数据· 共标记 ' + anomalyCount + ' 个异常/超时点' + (driftRounds.size ? ' · 红色虚线为出口 IP 变化轮次' : '') + '。';
   }
@@ -2395,11 +2449,20 @@ function renderAiCards(targets, concurrent, serial, heartbeat, rounds) {
       strip.append(bar);
     }
 
-    card.append(
-      head,
-      node('strong',headlinePct),
-      node('span', pillText, 'state-pill ' + pillTone),
-      strip,
+    const count=t.layer==='opaque-web'?reachableOk:verifiedOk;
+    const metricName=t.layer==='opaque-web'?'网络可达':'响应符合预期';
+    const brief=optEl('brief-'+t.id);
+    if(brief){
+      brief.textContent=group.length?(t.layer==='opaque-web'?'可达 ':'验证 ')+count+'/'+group.length:'等待中';
+      brief.className='service-state '+pillTone;
+    }
+    const detail=node('details');
+    const before=host.querySelector?.('[data-service="'+t.id+'"] details');
+    if(before?.hasAttribute('open'))detail.open=true;
+    card.setAttribute('data-service',t.id);
+    card.append(head,node('strong',group.length?metricName+' '+count+'/'+group.length:'等待响应'),
+      node('span', pillText, 'state-pill ' + pillTone),strip,detail);
+    detail.append(node('summary',(t.layer==='opaque-web'?'可达率 ':'符合率 ')+headlinePct+' · 详情'),
       node('p', (t.layer === 'opaque-web' ? '跨域可达 ' + reachableOk : '已验证 ' + verifiedOk) + '/' + group.length + ' · P50 ' + fmt(stats.p50) + ' / P95 ' + fmt(stats.p95) + ' ms'),
       node('p','首轮 '+fmt(stats.coldMs)+' · 后续中位 '+fmt(stats.warmP50)+' ms'),
       node('p','收到响应 '+reachableOk+'/'+group.length+' · 最慢有效响应 '+fmt(stats.max)+' ms'),
@@ -2535,13 +2598,14 @@ function showCloudflare(rows, planned) {
  * @param {AbortSignal} signal @param {{profile?: 'quick'|'deep', suiteMode?: boolean, acknowledged?: number}} [opts] */
 async function runAiDiagnostics(signal, opts = {}) {
   if(!opts.suiteMode) {latestRecord=null; $('suite-status').hidden=true;}
+  if(opts.suiteMode)startPresentation();
   lastEgressTableRows=[];
   lastPrivacyResults={ipStack:null,webrtc:null,dns:null};
   latestAiSummary=null;
   $('verdict-panel').hidden=true;
   $('ai-egress-wrap').hidden=true;
   $('ai-privacy-grid').hidden=true;
-  $('ai-chart-box').hidden=true;
+  $('ai-chart-box').hidden=true;roundIndex=1;chartData=null;
   for(const id of ['ai-route','ai-stun','ai-detail','ai-repeat','ai-delta','ai-total','ai-cards']) $(id).textContent='';
   const profileEl = /** @type {HTMLSelectElement|null} */ (optEl('ai-profile'));
   const profile = opts.profile || (profileEl?.value === 'quick' ? 'quick' : 'deep');
@@ -2584,6 +2648,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   prog.max = Math.max(1, totalSteps);
   prog.value = 0;
   $('ai-results').hidden = false;
+  renderAiCards(targets, [], [], [], rounds);
   for (const id of ['ai-csv', 'ai-md', 'ai-json']) {
     const b = optEl(id);
     if (b) b.hidden = true;
@@ -2923,6 +2988,8 @@ async function runAiDiagnostics(signal, opts = {}) {
   catch { $('ai-delta').textContent += ' · 仅本页可见'; }
 
   renderAiHistory();
+  $('latest-ai').hidden=false;
+  $('show-exits').hidden=false;
   renderVerdict(bgState.disturbed);
   $('ai-status').textContent = '检测完成 · ' + (verifiedList.length?'符合预期 '+verifiedRateStr:'无可读目标')  + (opaqueList.length ? '（跨域受限可达 ' + opaqueOk + '/' + opaqueList.length + '）' : '');
 }
@@ -2996,6 +3063,9 @@ async function runFullSuite(mode) {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('suite');
+  $('suite-bar').scrollIntoView({block:'nearest'});
+  $('show-exits').hidden=true;
+  $('latest-ai').hidden=true;
   const suiteStatus = optEl('suite-status');
   const priorTarget=$('target').value;
   $('target').value='both';
@@ -3137,9 +3207,19 @@ optEl('privacy-mask')?.addEventListener('change', () => {
 
 optEl('fast-ai')?.addEventListener('click',()=>{
   if(active)return;
-  $('ai-profile').value='quick';
-  $('ai').scrollIntoView();
+  const depth=$('ai-profile');
+  const previous=depth.value;
+  depth.value='quick';
+  depth.dispatchEvent(new Event('change'));
   $('ai-run').click();
+  if($('claude-reminder').hasAttribute('open')){
+    $('claude-reminder').addEventListener('close',()=>{
+      if(/** @type {HTMLDialogElement} */ ($('claude-reminder')).returnValue!=='continue'){
+        depth.value=previous;
+        depth.dispatchEvent(new Event('change'));
+      }
+    },{once:true});
+  }
 });
 $('ai-run').addEventListener('click', async () => {
   if (active) return;
@@ -3149,13 +3229,12 @@ $('ai-run').addEventListener('click', async () => {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('ai');
+  startPresentation();
+  $('ai').scrollIntoView({block:'start'});
   optEl('ai-stop')?.focus({ preventScroll: true });
   $('ai-results').hidden = false;
   for (const id of ['ai-route', 'ai-stun', 'ai-detail', 'ai-repeat', 'ai-delta']) $(id).textContent = '';
-  const profileEl = /** @type {HTMLSelectElement|null} */ (optEl('ai-profile'));
-  const rounds = profileEl?.value === 'quick' ? 6 : 12;
-  const activeTargets = AI_TARGETS.filter(t => selectedTargetIds.has(t.id));
-  renderAiCards(activeTargets.length ? activeTargets : AI_TARGETS, [], [], [], rounds);
+
   const watchdog = setTimeout(() => controller.abort(), 240000);
   try {
     await runAiDiagnostics(controller.signal,{acknowledged});
@@ -3231,3 +3310,258 @@ showMode();
 render();
 renderAiHistory();
 if (!persistence) $('copy-status').textContent = '本地历史暂不可用，测速后可复制记录保存。';
+
+// The dashboard mirrors existing results. No probes or persistence of its own.
+const showAIOptions=(/** @type {boolean} */ show)=>{
+  $('ai-options').hidden=!show;
+  $('ai-edit').setAttribute('aria-expanded',String(show));
+  $('ai-edit').textContent=show?'收起设置':'检测设置';
+};
+function startPresentation(){
+  $('ai-edit').hidden=false;
+  $('latest-ai').hidden=true;
+  $('show-exits').hidden=true;
+  showAIOptions(false);
+}
+function setupInstruments() {
+  $('ai-edit').addEventListener('click',()=>showAIOptions($('ai-options').hidden));
+  const scale=$('scale');
+  const stops=[0,5,10,25,50,100,250,500,1000];
+  const polar=(/** @type {number} */ fraction, /** @type {number} */ radius)=>{
+    const angle=(179+182*fraction)*Math.PI/180;
+    return [240+radius*Math.cos(angle),231+radius*Math.sin(angle)];
+  };
+  const arc=(/** @type {number} */ radius)=>{
+    const [x,y]=polar(0,radius),[a,b]=polar(1,radius);
+    return 'M'+x+' '+y+' A'+radius+' '+radius+' 0 1 1 '+a+' '+b;
+  };
+  for(const radius of [222,188,128])scale.append(svgEl('path',{d:arc(radius),fill:'none',stroke:'#ffffff30','stroke-dasharray':radius===128?'1 5':'none'}));
+  const sweep=svgEl('path',{d:arc(222),pathLength:1,stroke:'#ff743c','stroke-width':3,fill:'none','stroke-dasharray':'1 1','stroke-dashoffset':1});
+  scale.append(sweep);
+  for(let i=0;i<=120;i++){
+    const [x1,y1]=polar(i/120,214),[x2,y2]=polar(i/120,i%15===0?181:i%5===0?195:204);
+    const line=svgEl('line',{x1,y1,x2,y2,'stroke-width':i%15===0?4:i%5===0?2.5:1.55,
+      stroke:i>=105?'#ff7338':i%5===0?'#f8f5ee':'#a6a49e'});
+    scale.append(line);
+    if(i%15===0){
+      const [x,y]=polar(i/120,i===120?149:160);
+      const mark=svgEl('text',{x,y:y+(i===0?-10:7),'text-anchor':'middle','font-size':21,fill:i===120?'#ff9569':'#f1efe9'});
+      mark.textContent=String(stops[i/15]);scale.append(mark);
+    }
+  }
+  const pointer=svgEl('path',{d:'M24 231 L240 225 L250 231 L240 237 Z',fill:'#ff6529'});
+  scale.append(pointer,svgEl('circle',{cx:240,cy:231,r:18,fill:'#131311',stroke:'#ff6529','stroke-width':4}),svgEl('circle',{cx:240,cy:231,r:6,fill:'#ff6529'}));
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  let last=0,frame=0;
+  /** @param {number} speed @param {string} exact */
+  function setDial(speed,exact){
+    cancelAnimationFrame(frame);
+    const from=last, start=performance.now();
+    const update=(/** @type {number} */ now)=>{
+      const progress=reduced.matches||from===speed||!speed?1:Math.min(1,Math.max(0,(now-start)/210));
+      last=from+(speed-from)*(1-(1-progress)**3);
+      const i=Math.min(stops.length-2,Math.max(0,stops.filter(n=>last>=n).length-1));
+      const amount=Math.min(1,(i+(last-stops[i])/(stops[i+1]-stops[i]))/8);
+      pointer.setAttribute('transform','rotate('+(182*amount-1)+' 240 231)');
+      sweep.setAttribute('stroke-dashoffset',String(1-amount));
+      $('dial-value').textContent=progress===1?exact:fmt(last);
+      if(progress<1)frame=requestAnimationFrame(update);
+    };
+    update(start);
+  }
+  let previous='';
+  function paintSpeed(){
+    const running=activeKind==='speed'||(activeKind==='suite' && $('progress-value').textContent!=='100%');
+    const up=$('up').textContent||'—',down=$('down').textContent||'—';
+    const local=$('international').hidden || (down==='—' && $('ping').textContent==='—' && !$('domestic').hidden);
+    const uploading=running && up!=='—' && !local;
+    const value=(local?$('cn-down').textContent:uploading?up:down)||'—';
+    const statusText=$('status').textContent||'';
+    const idle=statusText==='等待开始';
+    const speed=Math.max(0,parseFloat(value)||0);
+    const display=idle?'0.0':value;
+    $('dial-caption').textContent=idle?'等待测速':value==='—'?(running?'正在测量':'暂无读数'):local?'国内下载':uploading?'海外上传':'海外下载';
+    $('dial-value').classList.toggle('long',display.length>5);
+    if(previous!==display){setDial(speed,display);previous=display}
+    $('side-name').textContent=local&&!idle?'直连基准':uploading?'下载':'上传';
+    $('side-speed').textContent=idle?'—':local?$('cn-ref').textContent:uploading?down:up;
+    $('side-ping').textContent=$(local?'cn-ping':'ping').textContent;
+    const feedback=$('speed-feedback');
+    feedback.hidden=idle;
+    feedback.textContent=(statusText==='测速完成，已保存到本机'?'已保存 · 查看测速详情':statusText)+'  ›';
+    const progress=/** @type {HTMLProgressElement} */ ($('meter-progress'));
+    progress.hidden=!running;
+    progress.value=parseFloat($('progress-value').textContent||'0')||0;
+    if(running)$('measurement').setAttribute('open','');
+  }
+  const changes=new MutationObserver(paintSpeed);
+  for(const id of ['cn-down','cn-ref','cn-ping','ping','up','down','status','international','domestic','start','progress-value'])changes.observe($(id),{childList:true,attributes:true,attributeFilter:['hidden']});
+  $('speed-feedback').addEventListener('click',()=>$('measurement').setAttribute('open',''));
+  if(location.hash==='#measurement')$('measurement').setAttribute('open','');
+  paintSpeed();
+
+  function services(){
+    const chosen=AI_TARGETS.filter(t=>selectedTargetIds.has(t.id));
+    const list=$('quick-list');
+    list.replaceChildren(...chosen.map(t=>{
+      const row=node('div',undefined,'service-row');
+      const logo=node('span',undefined,'service-icon '+t.family);
+      logo.setAttribute('aria-hidden','true');
+      const svg=svgEl('svg',{viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':1.9,'stroke-linecap':'round','stroke-linejoin':'round'});
+      const path=t.id.endsWith('-api')?'M7 6l-5 6 5 6m10-12 5 6-5 6M14 4l-4 16':
+        t.family==='google'?'M12 2Q11 11 2 12Q11 13 12 22Q13 13 22 12Q13 11 12 2Z':
+        t.family==='anthropic'?'M12 2v20M2 12h20M3.3 7l17.4 10M7 3.3l10 17.4M3.3 17L20.7 7M7 20.7L17 3.3':
+        'M4 17L3 21l5-2q3 1 5 1a9 8.5 0 1 0-9-5Z M8 10h8m-8 4h5';
+      svg.append(svgEl('path',{d:path}));logo.append(svg);
+      const name=node('strong',t.name);
+      const detail=t.layer==='opaque-web'?'网页可达性':t.layer==='api-gateway'?'匿名鉴权响应':'边缘连接';
+      name.append(node('small',detail+' · 快测 '+(t.family==='anthropic'?3:6)+' 次'));
+      const read=node('span','待检测','service-state');read.id='brief-'+t.id;
+      row.append(logo,name,read);
+      return row;
+    }));
+    $('quick-hint').textContent=(includesClaude()?'Cloudflare 采样 6 次，Claude 采用低频检测。':'快测共 6 轮，不使用账号凭据。');
+    const extra=['ai-ipstack','ai-udp','ai-dns'].filter(id=>/** @type {HTMLInputElement} */($(id)).checked).length;
+    if(extra)$('quick-hint').prepend('已启用 '+extra+' 项隐私检测。');
+    context();
+    $('suite-desc').textContent='国内外测速、负载延迟和 '+chosen.length+' 个 AI 目标'+(extra?'，含 '+extra+' 项隐私检测':'');
+  }
+  const context=()=>{
+    const extra=['ai-ipstack','ai-udp','ai-dns'].filter(id=>/** @type {HTMLInputElement} */($(id)).checked).length;
+    $('ai-context').textContent=selectedTargetIds.size+' 个目标 · '+($('ai-profile').value==='quick'?'快速检测':'深度检测')+(extra?' · '+extra+' 项隐私检测':'');
+  };
+  $('ai-profile').addEventListener('change',context);
+  new MutationObserver(context).observe($('ai-run'),{attributes:true,attributeFilter:['disabled']});
+  services();
+  for(const id of ['ai-target-picks','privacy-tests'])$(id).addEventListener('change',services);
+  $('ai-options').addEventListener('change',()=>{
+    if(!$('ai-results').hidden)$('ai-context').textContent+=' · 下次生效';
+  });
+  // Keep the quick selector and the advanced form on a single source of truth.
+  const menu=$('pick-menu'),trigger=$('choose');
+  const originals=Array.from(document.querySelectorAll('#ai-target-picks input')).map(e=>/** @type {HTMLInputElement} */(e));
+  function reflectSelection(){
+    $('pick-label').textContent='选择目标 · '+selectedTargetIds.size;
+    originals.forEach((source,i)=>{
+      const copy=/** @type {HTMLInputElement} */($('pick-'+i));
+      copy.checked=source.checked;
+      copy.disabled=source.disabled;
+    });
+  }
+  const hidePicker=(restore=false)=>{
+    menu.hidden=true;trigger.setAttribute('aria-expanded','false');
+    if(restore)trigger.focus({preventScroll:true});
+  };
+  let timer=0;
+  const notify=(/** @type {string} */ text)=>{
+    clearTimeout(timer);
+    $('notice').hidden=false;$('notice').textContent=text;
+    timer=window.setTimeout(()=>{$('notice').hidden=true;},2600);
+  };
+  originals.forEach((source,i)=>{
+    const label=node('label'),copy=node('input');
+    copy.type='checkbox';copy.id='pick-'+i;
+    label.append(copy,node('span',AI_TARGETS[i].name));$('pick-items').append(label);
+    copy.addEventListener('change',()=>{
+      const attempted=copy.checked; source.checked=attempted;source.dispatchEvent(new Event('change',{bubbles:true}));
+      if(attempted!==source.checked)notify('请至少保留一个检测目标');
+      reflectSelection();
+    });
+  });
+  reflectSelection();
+  $('ai-target-picks').addEventListener('change',()=>reflectSelection());
+  new MutationObserver(()=>{reflectSelection();if(active)hidePicker()}).observe($('ai-run'),{attributes:true,attributeFilter:['disabled']});
+  trigger.addEventListener('click',()=>{
+    if(!menu.hidden){hidePicker(true);return}
+    reflectSelection();menu.hidden=false;trigger.setAttribute('aria-expanded','true');
+    const box=trigger.getBoundingClientRect();
+    menu.classList.toggle('above',box.bottom+menu.offsetHeight+12>innerHeight && box.top>innerHeight-box.bottom);
+    $('pick-0').focus({preventScroll:true});
+    const area=menu.getBoundingClientRect();
+    if(area.bottom>innerHeight||area.top<0)menu.scrollIntoView({block:'nearest'});
+  });
+  const inside=(/** @type {Event} */ event)=>event.composedPath().some(el=>el===menu||el===trigger);
+  document.addEventListener('pointerdown',event=>{if(!menu.hidden&&!inside(event))hidePicker()});
+  document.addEventListener('focusin',event=>{if(!menu.hidden&&!inside(event))hidePicker()});
+  document.addEventListener('keydown',event=>{if(!menu.hidden&&event.key==='Escape'){event.preventDefault();hidePicker(true)}});
+  $('pick-done').addEventListener('click',()=>hidePicker(true));
+  menu.querySelector('a')?.addEventListener('click',()=>{hidePicker();showAIOptions(true);$('ai-custom').setAttribute('open','')});
+  $('node-preset-add').addEventListener('click',()=>{
+    const value=$('label').value.trim();
+    if(!value)notify('先填写线路备注');
+    else if(nodePresets.includes(value))notify('本页已添加「'+value+'」');
+  });
+  $('forget-label').addEventListener('click',()=>notify('已从常用备注移除'));
+  new MutationObserver(()=>{const msg=$('copy-status').textContent;if(msg)notify(msg)}).observe($('copy-status'),{childList:true});
+  const links=Array.from(document.querySelectorAll('a[data-nav]'));
+  function syncNav(){
+    const position=(/** @type {string} */ id)=>$(id).getBoundingClientRect().top;
+    const edge=Math.min(innerHeight*.3,190);
+    const tail=scrollY+innerHeight>=document.documentElement.scrollHeight-2;
+    const current=tail || position('records')<=edge?'records':
+      position('route')<=edge || (!$('ai-options').hidden && $('privacy-tests').hasAttribute('open') && position('privacy-tests')<=edge && position('ai-status')>0)?'privacy-tests':
+      position('ai')<=edge?'ai':'overview';
+    for(const a of links){
+      if(a.getAttribute('data-nav')===current) a.setAttribute('aria-current','location');
+      else a.removeAttribute('aria-current');
+    }
+  }
+  let pending=false;
+  function refresh(){if(!pending){ pending=true;requestAnimationFrame(()=>{pending=false;syncNav()}); }}
+  window.addEventListener('scroll',refresh,{passive:true});
+  window.addEventListener('resize',()=>{refresh();if(!menu.hidden)hidePicker(true)});
+  document.querySelector('[data-nav="privacy-tests"]')?.addEventListener('click',()=>{showAIOptions(true);$('privacy-tests').setAttribute('open','')});
+  window.addEventListener('hashchange',()=>{
+    if(location.hash==='#privacy-tests'||location.hash==='#ai-custom'){
+      showAIOptions(true);
+      const dest=$(location.hash.slice(1));dest.setAttribute('open','');dest.scrollIntoView();
+    }
+  });
+  if(location.hash==='#ai-custom')$('ai-custom').setAttribute('open','');
+  syncNav();
+
+  const chart=$('ai-chart');
+  const move=(/** @type {number} */ step)=>showRound(roundIndex+step);
+  $('prev-round').addEventListener('click',()=>move(-1));
+  $('next-round').addEventListener('click',()=>move(1));
+  chart.addEventListener('keydown',event=>{
+    if(event.key==='ArrowRight'||event.key==='ArrowLeft'){
+      event.preventDefault();move(event.key==='ArrowRight'?1:-1);
+    }
+  });
+  function point(/** @type {PointerEvent} */ event){
+    if(!chartData)return;
+    const x=event.clientX-chart.getBoundingClientRect().left;
+    showRound(1+Math.round((chartData.count-1)*(x-64)/Math.max(chart.clientWidth-82,1)));
+  }
+  chart.addEventListener('pointermove',point);chart.addEventListener('pointerdown',point);
+
+  const headings=Array.from(document.querySelectorAll('#node-compare-table th'));
+  const markSort=()=>headings.forEach((th,i)=>{
+    if(i===compareColumn)th.setAttribute('aria-sort',compareAscending?'ascending':'descending');
+    else th.removeAttribute('aria-sort');
+  });
+  headings.forEach((th,i)=>{
+    const sort=node('button',th.textContent||'');
+    sort.type='button';
+    sort.addEventListener('click',()=>{
+      compareAscending=compareColumn===i?!compareAscending:[0,3,4].includes(i);
+      compareColumn=i;
+      renderTrends();markSort();
+    });
+    th.replaceChildren(sort);
+  });
+  markSort();
+
+  if(typeof ResizeObserver!=='undefined'){
+    let lastWidth=0;
+    new ResizeObserver(()=>{
+      const w=$('ai-chart').clientWidth;
+      if(w>0 && w!==lastWidth && chartData && !$('ai-chart-box').hidden){
+        lastWidth=w;
+        renderAiChart(chartData.samples,chartData.count,chartData.drift);
+      }
+    }).observe($('ai-chart'));
+  }
+}
+if(typeof document.querySelectorAll==='function' && typeof MutationObserver!=='undefined')setupInstruments();

@@ -388,6 +388,7 @@ function renderServiceTrend(){
   el.append(node('p',ref.label+' · '+ref.profile+' · 仅统计同设置、前台完成的最近 30 次记录。各时段取每次中位数的中位值。'),table);
 }
 
+let compareColumn=5, compareAscending=false;
 function renderTrends() {
   const panel = optEl('trend-panel');
   if (!panel) return;
@@ -403,7 +404,14 @@ function renderTrends() {
   if (tbody) {
     tbody.replaceChildren();
     const rows = buildNodeComparison(matchingSpeed(history,false).filter(x=>x.label), matchingAI(aiHistory,false).filter(x=>x.label))
-      .sort((a,b)=>(b.avgAiRate??-1)-(a.avgAiRate??-1) || (a.medianPing??Infinity)-(b.medianPing??Infinity));
+      .sort((a,b)=>{
+        const order=compareAscending?1:-1;
+        if(!compareColumn)return order*a.label.localeCompare(b.label,'zh-CN');
+        const x=[a.count,a.medianDown,a.medianPing,a.medianBloat,a.avgAiRate][compareColumn-1];
+        const y=[b.count,b.medianDown,b.medianPing,b.medianBloat,b.avgAiRate][compareColumn-1];
+        if(x==null || y==null)return Number(x==null)-Number(y==null);
+        return (x-y)*order || (a.medianPing??Infinity)-(b.medianPing??Infinity);
+      });
     if(!rows.length){
       const tr=node('tr'), cell=node('td','填写线路备注后，这里会按线路汇总结果。');
       cell.colSpan=6;tr.append(cell);tbody.append(tr);

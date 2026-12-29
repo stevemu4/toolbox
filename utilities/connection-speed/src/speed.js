@@ -45,6 +45,18 @@ function metric(kind, mbps) {
 function setRunning(kind) {
   const running = Boolean(kind);
   activeKind = typeof kind === 'string' ? kind : (kind ? 'speed' : null);
+  if(typeof document.querySelectorAll==='function'){
+    $('quick-follow').hidden=activeKind!=='ai';
+    $('fast-ai').hidden=activeKind==='ai';
+    $('suite-links').hidden=activeKind!=='suite';
+    document.body.classList.toggle('probing',activeKind==='ai');
+    document.body.classList.toggle('testing',running);
+    if(activeKind==='speed'||activeKind==='suite')$('measurement').setAttribute('open','');
+    if(running){
+      $(activeKind==='ai'?'ai-verdict':'speed-verdict').append($('verdict-panel'));
+      $(activeKind==='ai'?'diagnosis-details':'diagnosis-grid').append($('verdict-cards'));
+    }
+  }
   $('start').disabled = running;
   $('start').hidden = activeKind === 'speed';
   $('stop').hidden = activeKind !== 'speed';

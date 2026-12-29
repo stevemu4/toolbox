@@ -298,6 +298,26 @@ async function runDnsProbe(owner, exitCountryCode) {
   }
 }
 
+let roundIndex=1;
+/** @param {number} requested */
+function showRound(requested){
+  if(!chartData || !document.querySelector)return;
+  const {samples,count,drift}=chartData;
+  roundIndex=Math.max(1,Math.min(count,requested));
+  const rows=samples.filter(r=>r.round===roundIndex);
+  const hits=rows.map(r=>r.targetName+' '+((r.verified||r.code==='opaque-reachable')?fmt(r.ms)+' ms':r.state));
+  const output=$('round-info');
+  output.replaceChildren(node('strong','第 '+roundIndex+' 轮'+(drift.has(roundIndex)?' · 出口变化':'')),node('span',hits.join('  /  ')||'等待采样'));
+  const x=64+(roundIndex-1)*($('ai-chart').clientWidth-82)/Math.max(1,count-1);
+  const cursor=document.querySelector('#ai-chart .round-cursor');
+  cursor?.setAttribute('x1',String(x));cursor?.setAttribute('x2',String(x));
+  for(const [id,off] of [['prev-round',roundIndex===1],['next-round',roundIndex===count]]){
+    $(String(id)).setAttribute('aria-disabled',String(off));
+  }
+}
+
+/** @type {{samples:AiSample[],count:number,drift:Set<number>}|null} */
+let chartData=null;
 /** Render native SVG latency curve & anomaly markers across rounds.
  * @param {AiSample[]} concurrent @param {number} totalRounds @param {Set<number>} driftRounds */
 function renderAiChart(concurrent, totalRounds, driftRounds) {
@@ -311,58 +331,68 @@ function renderAiChart(concurrent, totalRounds, driftRounds) {
     return;
   }
   box.hidden = false;
-  const W = 860, H = 186, padL = 44, padR = 16, padT = 16, padB = 26;
+  chartData={samples:concurrent,count:totalRounds,drift:driftRounds};
+  const W = host.clientWidth || 640, H = W<500?180:218, padL = 64, padR = 18, padT = 16, padB = 30;
   const plotW = W - padL - padR, plotH = H - padT - padB;
   const rounds = Math.max(2, totalRounds);
-  const maxMs = Math.max(500, ...concurrent.map(s => s.ms)) * 1.12;
+  const maxMs = Math.ceil(Math.max(50, ...concurrent.map(s => s.ms)) * 1.12 / 20) * 20;
   const xOf = (/** @type {number} */ r) => padL + ((r - 1) / (rounds - 1)) * plotW;
   const yOf = (/** @type {number} */ ms) => padT + plotH - (Math.min(ms, maxMs) / maxMs) * plotH;
 
-  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '每轮延迟变化曲线图' });
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': '每轮延迟变化曲线图', 'aria-describedby':'ai-chart-note' });
   // Gridlines & Y labels
   for (const frac of [0, 0.5, 1]) {
     const val = Math.round(maxMs * frac);
     const y = yOf(val);
-    svg.append(svgEl('line', { x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1), stroke: '#d9d3c6', 'stroke-dasharray': frac ? '3 4' : '' }));
-    const label = svgEl('text', { x: padL - 6, y: (y + 4).toFixed(1), 'text-anchor': 'end', fill: '#6b665c', 'font-size': 10, 'font-family': 'monospace' });
+    svg.append(svgEl('line', { x1: padL, y1: y.toFixed(1), x2: W - padR, y2: y.toFixed(1), stroke: 'var(--border)', 'stroke-dasharray': frac ? '3 4' : '' }));
+    const label = svgEl('text', { x: padL - 6, y: (y + 4).toFixed(1), 'text-anchor': 'end', fill: 'var(--sub)', 'font-size': 12 });
     label.textContent = val + 'ms';
     svg.append(label);
   }
   // X labels
   for (let r = 1; r <= rounds; r++) {
-    if (rounds > 8 && r !== 1 && r !== rounds && r % 2 !== 0) continue;
+    const stride=Math.max(1,Math.ceil(36*(rounds-1)/Math.max(1,plotW)));
+    if (r!==1 && r!==rounds && ((r-1)%stride || rounds-r<stride))continue;
     const x = xOf(r);
-    const label = svgEl('text', { x: x.toFixed(1), y: H - 6, 'text-anchor': 'middle', fill: '#6b665c', 'font-size': 10, 'font-family': 'monospace' });
+    const label = svgEl('text', { x: x.toFixed(1), y: H - 6, 'text-anchor': 'middle', fill: 'var(--sub)', 'font-size': 12 });
     label.textContent = 'R' + r;
     svg.append(label);
   }
   // Egress drift vertical markers
   for (const r of driftRounds) {
     const x = xOf(r);
-    svg.append(svgEl('line', { x1: x.toFixed(1), y1: padT, x2: x.toFixed(1), y2: padT + plotH, stroke: '#a3311f', 'stroke-width': 1.5, 'stroke-dasharray': '4 2' }));
+    svg.append(svgEl('line', { x1: x.toFixed(1), y1: padT, x2: x.toFixed(1), y2: padT + plotH, stroke: 'var(--bad)', 'stroke-width': 1.5, 'stroke-dasharray': '4 2' }));
   }
 
   // Family curves (median per round)
   const families = [
-    { key: 'anthropic', color: '#ff4f00' },
-    { key: 'openai', color: '#246b57' },
-    { key: 'google', color: '#2c5aa0' },
+    { key:'anthropic',color:'var(--curve)',label:'Anthropic',symbol:'●',dash:'' },
+    { key:'openai',color:'var(--pass)',label:'OpenAI',symbol:'■',dash:'7 4' },
+    { key:'google',color:'var(--blue)',label:'Google / Gemini',symbol:'◆',dash:'3 4' },
   ];
+  const legend=box.querySelector?.('.ai-chart-legend');
+  legend?.replaceChildren();
+  const values=[];
   for (const fam of families) {
+    if(!concurrent.some(s=>s.family===fam.key))continue;
+    legend?.append(node('span',fam.symbol+' '+fam.label,'legend-'+fam.key));
+    const series=[];
     /** @type {string[]} */
     const pts = [];
     for (let r = 1; r <= rounds; r++) {
       const vals = concurrent.filter(s => s.family === fam.key && s.round === r && (s.verified||s.code==='opaque-reachable')).map(s => s.ms).sort((a, b) => a - b);
       if (vals.length) {
         const med = percentile(vals, 50);
+        const x=xOf(r),y=yOf(med);
+        series.push('第'+r+'轮 '+fmt(med)+' ms');
+        svg.append(fam.key==='anthropic'?svgEl('circle',{cx:x,cy:y,r:4,fill:fam.color}):
+          svgEl('rect',{x:x-3.5,y:y-3.5,width:7,height:7,fill:fam.color,transform:'rotate('+(fam.key==='google'?45:0)+' '+x+' '+y+')'}));
         pts.push(xOf(r).toFixed(1) + ',' + yOf(med).toFixed(1));
       }
     }
+    values.push(fam.label+' '+(series.join('，')||'暂无有效样本'));
     if (pts.length >= 2) {
-      svg.append(svgEl('polyline', { fill: 'none', stroke: fam.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round', points: pts.join(' ') }));
-    } else if (pts.length === 1) {
-      const [cx, cy] = pts[0].split(',');
-      svg.append(svgEl('circle', { cx, cy, r: 3.5, fill: fam.color }));
+      svg.append(svgEl('polyline', { fill: 'none', stroke: fam.color, 'stroke-width': 2.2, 'stroke-linejoin': 'round','stroke-dasharray':fam.dash||'none', points: pts.join(' ') }));
     }
   }
 
@@ -373,10 +403,14 @@ function renderAiChart(concurrent, totalRounds, driftRounds) {
       anomalyCount++;
       const cx = xOf(s.round).toFixed(1);
       const cy = yOf(s.ms).toFixed(1);
-      svg.append(svgEl('circle', { cx, cy, r: 4.5, fill: '#a3311f', stroke: '#fbfaf6', 'stroke-width': 1.5 }));
+      svg.append(svgEl('circle', { cx, cy, r: 4.5, fill: 'var(--bad)', stroke: 'var(--bg-cell)', 'stroke-width': 1.5 }));
     }
   }
+  if(anomalyCount||driftRounds.size)legend?.append(node('span','异常或出口变化','danger'));
+  svg.setAttribute('aria-label','各轮有效延迟中位数。'+values.join('。'));
+  svg.append(svgEl('line',{class:'round-cursor',y1:padT,y2:H-padB,stroke:'var(--sub)','stroke-dasharray':'3 4','stroke-width':1}));
   host.replaceChildren(svg);
+  showRound(roundIndex);
   if (noteEl) {
     noteEl.textContent = '各服务商按轮次显示有效耗时中位数。Claude 系列仅在奇数轮采样，跨域响应只代表收到数据· 共标记 ' + anomalyCount + ' 个异常/超时点' + (driftRounds.size ? ' · 红色虚线为出口 IP 变化轮次' : '') + '。';
   }
@@ -443,11 +477,20 @@ function renderAiCards(targets, concurrent, serial, heartbeat, rounds) {
       strip.append(bar);
     }
 
-    card.append(
-      head,
-      node('strong',headlinePct),
-      node('span', pillText, 'state-pill ' + pillTone),
-      strip,
+    const count=t.layer==='opaque-web'?reachableOk:verifiedOk;
+    const metricName=t.layer==='opaque-web'?'网络可达':'响应符合预期';
+    const brief=optEl('brief-'+t.id);
+    if(brief){
+      brief.textContent=group.length?(t.layer==='opaque-web'?'可达 ':'验证 ')+count+'/'+group.length:'等待中';
+      brief.className='service-state '+pillTone;
+    }
+    const detail=node('details');
+    const before=host.querySelector?.('[data-service="'+t.id+'"] details');
+    if(before?.hasAttribute('open'))detail.open=true;
+    card.setAttribute('data-service',t.id);
+    card.append(head,node('strong',group.length?metricName+' '+count+'/'+group.length:'等待响应'),
+      node('span', pillText, 'state-pill ' + pillTone),strip,detail);
+    detail.append(node('summary',(t.layer==='opaque-web'?'可达率 ':'符合率 ')+headlinePct+' · 详情'),
       node('p', (t.layer === 'opaque-web' ? '跨域可达 ' + reachableOk : '已验证 ' + verifiedOk) + '/' + group.length + ' · P50 ' + fmt(stats.p50) + ' / P95 ' + fmt(stats.p95) + ' ms'),
       node('p','首轮 '+fmt(stats.coldMs)+' · 后续中位 '+fmt(stats.warmP50)+' ms'),
       node('p','收到响应 '+reachableOk+'/'+group.length+' · 最慢有效响应 '+fmt(stats.max)+' ms'),
@@ -583,13 +626,14 @@ function showCloudflare(rows, planned) {
  * @param {AbortSignal} signal @param {{profile?: 'quick'|'deep', suiteMode?: boolean, acknowledged?: number}} [opts] */
 async function runAiDiagnostics(signal, opts = {}) {
   if(!opts.suiteMode) {latestRecord=null; $('suite-status').hidden=true;}
+  if(opts.suiteMode)startPresentation();
   lastEgressTableRows=[];
   lastPrivacyResults={ipStack:null,webrtc:null,dns:null};
   latestAiSummary=null;
   $('verdict-panel').hidden=true;
   $('ai-egress-wrap').hidden=true;
   $('ai-privacy-grid').hidden=true;
-  $('ai-chart-box').hidden=true;
+  $('ai-chart-box').hidden=true;roundIndex=1;chartData=null;
   for(const id of ['ai-route','ai-stun','ai-detail','ai-repeat','ai-delta','ai-total','ai-cards']) $(id).textContent='';
   const profileEl = /** @type {HTMLSelectElement|null} */ (optEl('ai-profile'));
   const profile = opts.profile || (profileEl?.value === 'quick' ? 'quick' : 'deep');
@@ -632,6 +676,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   prog.max = Math.max(1, totalSteps);
   prog.value = 0;
   $('ai-results').hidden = false;
+  renderAiCards(targets, [], [], [], rounds);
   for (const id of ['ai-csv', 'ai-md', 'ai-json']) {
     const b = optEl(id);
     if (b) b.hidden = true;
@@ -971,6 +1016,8 @@ async function runAiDiagnostics(signal, opts = {}) {
   catch { $('ai-delta').textContent += ' · 仅本页可见'; }
 
   renderAiHistory();
+  $('latest-ai').hidden=false;
+  $('show-exits').hidden=false;
   renderVerdict(bgState.disturbed);
   $('ai-status').textContent = '检测完成 · ' + (verifiedList.length?'符合预期 '+verifiedRateStr:'无可读目标')  + (opaqueList.length ? '（跨域受限可达 ' + opaqueOk + '/' + opaqueList.length + '）' : '');
 }
