@@ -26,3 +26,17 @@
 .stats-main .metrics strong { overflow-wrap: anywhere; }
 #updated { font-size: 13px; margin: 10px 0; }
 #coverage { color: var(--ink-2); margin: 6px 0; font-size: 14px; }
+
+#export-note:not(:empty){display:block;font-size:.875rem;margin:10px 0}
+.short-notes{padding:0 0 22px;list-style:none;color:var(--ink-2)}
+.short-notes li{line-height:1.75;padding:8px 0}
+.short-notes b{color:var(--ink)}
+.reading details{border-top:1px solid var(--line);padding:0 1px}
+.reading summary,.notes-panel summary{cursor:pointer;line-height:1.5;min-height:44px;font-weight:600;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.reading summary{padding:18px 0;font-size:clamp(16px,2.4vw,20px)}
+.reading summary::-webkit-details-marker,.notes-panel summary::-webkit-details-marker{display:none}
+.reading summary::after,.notes-panel summary::after{content:"＋";color:var(--accent-ink);font-weight:500}
+.reading [open]>summary::after,.notes-panel[open]>summary::after{content:"−"}
+.reading details p{margin:0 0 18px;font-size:1rem;overflow-wrap:anywhere}
+.reading summary:focus-visible,.notes-panel summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.notes-panel{padding-block:8px}

@@ -20,11 +20,11 @@ function refreshClaudeReminder(){
   clearTimeout(reminderTimer);
   const remaining=includesClaude()?cooldownSeconds():0;
   const clock=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
-  for(const id of ['suite-cooldown','ai-cooldown']){
+  for(const id of ['ai-cooldown']){
     const el=optEl(id);
     if(!el)continue;
     el.hidden=!remaining || Boolean(active);
-    if(!el.hidden)el.textContent='Claude 检测间隔还剩 '+clock+'，建议稍后再测。普通测速不受影响。';
+    if(!el.hidden)el.textContent='建议 '+clock+' 后再测 Claude。';
   }
   const countdown=optEl('cooldown-clock');
   if(countdown) countdown.textContent=remaining?clock:'已到期';
@@ -67,16 +67,14 @@ async function runFullSuite(mode) {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('suite');
-  $('suite-bar').scrollIntoView({block:'nearest'});
-  $('show-exits').hidden=true;
-  $('latest-ai').hidden=true;
+  $('suite-stop').focus({preventScroll:true});
   const suiteStatus = optEl('suite-status');
   const priorTarget=$('target').value;
   $('target').value='both';
   $('ai-results').hidden=true;
   let speedOk=false;
   if (suiteStatus) {
-    suiteStatus.hidden = false;
+    suiteStatus.hidden = true;
     suiteStatus.textContent = mode === 'quick' ? '正在执行一键快速体检（1/2 双线测速与 Bufferbloat）…' : '正在执行完整深度诊断（1/2 全量测速与 Bufferbloat）…';
   }
   const prevSpeedMode = $('mode').value;
@@ -99,13 +97,16 @@ async function runFullSuite(mode) {
     await runAiDiagnostics(controller.signal, { profile: mode, suiteMode: true, acknowledged });
     const bg = stopBgWatch();
     renderVerdict(bg.disturbed);
-    if (suiteStatus) suiteStatus.textContent = (mode === 'quick' ? '一键快速体检' : '完整深度诊断') + (speedOk?'已完成 · 综合结论已更新。':'仅完成 AI 探测，带宽未完成。');
+    if (suiteStatus) suiteStatus.textContent = speedOk?'体检已完成':'网速未测完，已保留 AI 结果。';
   } catch {
     stopBgWatch();
     controller.abort();
-    if (suiteStatus) suiteStatus.textContent = '综合诊断已停止或中断。';
+    if (suiteStatus) suiteStatus.textContent = speedOk?'体检已停止，网速结果已保留。':'体检已停止或中断。';
+    $('ai-status').textContent='本轮 AI 检测未完成';
   } finally {
     clearTimeout(watchdog);
+    if(suiteStatus)suiteStatus.hidden=false;
+    const restoreFocus=document.activeElement===$('suite-stop');
     $('target').value=priorTarget;
     $('mode').value = prevSpeedMode;
     if (profileEl) profileEl.value = prevAiProfile;
@@ -113,6 +114,8 @@ async function runFullSuite(mode) {
     setRunning(null);
     refreshClaudeReminder();
     showMode();
+    paintContext();
+    if(restoreFocus)$(mode==='quick'?'suite-quick':'suite-deep').focus({preventScroll:true});
     closeAllPeers();
   }
 }
@@ -128,7 +131,7 @@ function updateTargetSummary(){
   refreshClaudeReminder();
   $('cadence-note').hidden=!includesClaude();
   const el=optEl('target-summary');
-  if(el) el.textContent='检测目标 · '+selectedTargetIds.size+'/8　'+AI_TARGETS.filter(t=>selectedTargetIds.has(t.id)).map(t=>t.name).join('、');
+  if(el) el.textContent='选择服务 · 已选 '+selectedTargetIds.size+' 项';
 }
 function renderAiTargetPicks() {
   updateTargetSummary();
@@ -143,7 +146,7 @@ function renderAiTargetPicks() {
     cb.addEventListener('change', () => {
       if (cb.checked) selectedTargetIds.add(t.id);
       else {
-        if (selectedTargetIds.size <= 1) { cb.checked = true; return; }
+        if (selectedTargetIds.size <= 1) { cb.checked = true; notify('请至少保留一项服务'); return; }
         selectedTargetIds.delete(t.id);
       }
       updateTargetSummary();
@@ -209,22 +212,6 @@ optEl('privacy-mask')?.addEventListener('change', () => {
   renderEgressAndPrivacyTables();
 });
 
-optEl('fast-ai')?.addEventListener('click',()=>{
-  if(active)return;
-  const depth=$('ai-profile');
-  const previous=depth.value;
-  depth.value='quick';
-  depth.dispatchEvent(new Event('change'));
-  $('ai-run').click();
-  if($('claude-reminder').hasAttribute('open')){
-    $('claude-reminder').addEventListener('close',()=>{
-      if(/** @type {HTMLDialogElement} */ ($('claude-reminder')).returnValue!=='continue'){
-        depth.value=previous;
-        depth.dispatchEvent(new Event('change'));
-      }
-    },{once:true});
-  }
-});
 $('ai-run').addEventListener('click', async () => {
   if (active) return;
   if(!await confirmClaudeRepeat() || active)return;
@@ -233,8 +220,7 @@ $('ai-run').addEventListener('click', async () => {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('ai');
-  startPresentation();
-  $('ai').scrollIntoView({block:'start'});
+  beginAIPhase();
   optEl('ai-stop')?.focus({ preventScroll: true });
   $('ai-results').hidden = false;
   for (const id of ['ai-route', 'ai-stun', 'ai-detail', 'ai-repeat', 'ai-delta']) $(id).textContent = '';
@@ -254,7 +240,7 @@ $('ai-run').addEventListener('click', async () => {
     const focused = document.activeElement === optEl('ai-stop');
     setRunning(null);
     refreshClaudeReminder();
-    $('ai-run').textContent = '再次检测';
+
     if (focused) $('ai-run').focus({ preventScroll: true });
   }
 });
@@ -272,23 +258,6 @@ optEl('ai-json')?.addEventListener('click', () => {
   if (!lastAiReportObj) return;
   downloadTextFile('network-diagnosis-' + Date.now() + '.json', buildSanitizedJson(lastAiReportObj), 'application/json;charset=utf-8');
 });
-$('ai-clear').addEventListener('click', () => {
-  if (!window.confirm('清除本机的 AI 检测记录？普通测速历史会保留。')) return;
-  try {
-    localStorage.removeItem(AI_KEY);
-    localStorage.removeItem(AI_KEY + '-salt');
-    aiHistory = [];
-    renderAiHistory();
-    $('ai-delta').textContent = '';
-    $('ai-status').textContent = '已清除检测记录';
-  } catch { $('ai-status').textContent = '未能清除，请检查浏览器存储权限'; }
-});
-
-function revealPrivacy(){
-  if(window.location?.hash==='#privacy-tests') /** @type {HTMLDetailsElement} */ ($('privacy-tests')).open=true;
-}
-window.addEventListener('hashchange',revealPrivacy);
-revealPrivacy();
 window.addEventListener('pagehide', () => {
   clearTimeout(reminderTimer);
   const dialog=/** @type {HTMLDialogElement|null} */ (optEl('claude-reminder'));

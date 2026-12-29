@@ -31,6 +31,8 @@ function syncActions() {
   $('parse').disabled = busy || remaining > 0;
   $('parse').textContent = remaining ? `稍后重试（${remaining}s）` : '读取照片';
   $('links').disabled = busy;
+  $('parse').hidden = phase === 'parse';
+  $('download').hidden = phase === 'download';
   $('cancel').hidden = phase !== 'parse';
   $('stop-download').hidden = phase !== 'download';
   $('retry').hidden = busy || !pending;
@@ -58,7 +60,12 @@ function syncActions() {
     button.disabled = busy || imageWait > 0;
   }
   if (imageWait) $('download').textContent = `下载暂停（${imageWait}s）`;
-  if(quickSave)quickSave.disabled=busy||!entries.length;
+  const selectionBar=$('selection-actions');
+  if(selectionBar)selectionBar.hidden=!entries.length;
+  if(quickSave){
+    quickSave.hidden=!entries.length;
+    quickSave.disabled=busy||!entries.length;
+  }
   desk?.sync?.(batch, phase);
   if (!remaining && !imageWait && retryTimer) {
     clearInterval(retryTimer);
@@ -79,14 +86,21 @@ function pauseRequests(seconds) {
 function begin(next) {
   controller = new AbortController();
   phase = next;
+  const before=next==='parse'?'parse':'download';
+  const after=next==='parse'?'cancel':'stop-download';
+  const move=document.activeElement===$(before);
   syncActions();
+  if(move)$(after).focus?.({preventScroll:true});
   return controller.signal;
 }
 
 function end() {
   controller = null;
+  const prior=document.activeElement;
   phase = 'idle';
   syncActions();
+  if(prior===$('cancel'))$('parse').focus?.({preventScroll:true});
+  if(prior===$('stop-download'))$('download').focus?.({preventScroll:true});
 }
 
 function showMessage(id, text, isError = false) {
@@ -116,6 +130,8 @@ const proxy = photo => '/api/instagram?image=' + encodeURIComponent(photo.url);
 function startBatch(urls) {
   discardAttempt();
   const previous = new Map(batch.map(task => [task.url, task]));
+  const saved=document.querySelector?.('#saved-selection');
+  if(saved)saved.textContent='';
   $('posts').replaceChildren();
   batch = urls.map(url => {
     const reused = previous.get(url);
@@ -548,7 +564,17 @@ if (selectionBar && typeof ResizeObserver === 'function') {
   }).observe(selectionBar);
 }
 
-showMessage('status', '等待读取帖子');
+showMessage('status', '');
+$('links').addEventListener('input',()=>{
+  if(phase!=='idle')return;
+  const raw=$('links').value;
+  if(!raw.trim()){showMessage('status','');return}
+  try{
+    const posts=extract(raw);
+    const count=(raw.match(/https?:\/\//ig)||[]).length;
+    showMessage('status','已识别 '+posts.length+' 个帖子'+(count>posts.length?'，重复链接已合并':'')+'。');
+  }catch(error){showMessage('status',error.message,true)}
+});
 receiveLink();
 if (retryUntil > Date.now()) pauseRequests(0);
 syncActions();

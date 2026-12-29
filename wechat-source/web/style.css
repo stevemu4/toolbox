@@ -208,3 +208,19 @@ footer a:hover { color: var(--accent-ink); }
   #recent-batches small { color: var(--muted); }
   .batch-picker { display: none; }
 }
+
+main:has(#workspace[data-empty=true]){max-width:820px}
+#workspace[data-empty=true]{display:block}
+#workspace[data-empty=true] .batch-nav,#workspace[data-empty=true] .results:not(:has(#notice:not(:empty))){display:none}
+#workspace[data-empty=true] .results .card-head,#workspace[data-empty=true] .results #empty{display:none}
+.input-meta:has(#count:empty):has(#copy-links[hidden]){display:none}
+#input-notice:empty,#notice:empty{display:none}
+#install>div{flex:1 1 270px;overflow-wrap:anywhere}
+#install p{color:#d7d1c6}
+@media (max-width:480px){#links{min-height:120px;height:142px;font-size:16px}.page-head{gap:10px}#install{gap:8px}}
+
+
+#install.transfer{background:var(--paper-2);color:var(--ink);padding:14px 18px}
+#install.transfer p{color:var(--muted)}
+#copy-links.primary{width:auto;min-height:44px;padding-inline:16px}
+#copy-fallback{margin:8px 0 0;min-height:68px;height:88px;font-size:16px}

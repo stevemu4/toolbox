@@ -94,3 +94,21 @@ dialog label{font-weight:600;display:block;margin:16px 0 6px}dialog .actions{jus
 #rail #create:hover{background:#ff783d}
 
 #photos #download:disabled{background:var(--line);color:var(--muted)}
+
+[hidden]{display:none!important}
+#remove-panel,#removed{padding:16px;margin:14px 0;background:var(--surface);border:1px solid var(--line);border-radius:12px;overflow-wrap:anywhere}
+#remove-panel p,#removed p{margin:6px 0 12px;color:var(--muted)}
+#confirm-remove{color:#a63617;margin-left:10px}
+#removed{margin-inline:clamp(12px,3vw,28px)}
+#photos:has(#view-options[hidden]){grid-template-columns:1fr}
+#photos:has(#view-options[hidden]) .inspector{display:none}
+#feedback:empty{display:none}
+#urls{min-height:110px}
+@media (max-width:830px){#rail.open{max-height:62dvh;overflow:auto}}
+
+
+@media(max-width:830px){
+  nav:has(#create-small[hidden]) #menu{display:none}
+  nav:has(#create-small[hidden]) a,nav:has(#create-small[hidden]) span{display:inline-flex;align-items:center;min-height:44px}
+  nav:has(#create-small[hidden]){padding-inline:16px}
+}

@@ -195,9 +195,12 @@ test('首页多行粘贴只预填，普通照片页可保存勾选并恢复',asy
   await page.goto('/instagram/');
   await page.fill('#links',urls[0]);await page.click('#parse');
   await page.locator('.photo-card input').first().uncheck();
-  page.once('dialog',d=>d.accept('旅行'));
   await page.click('#save-selection');
   await page.click('#saved-selection a');
+  await expect(page.locator('#batch-name')).toContainText('照片 · ');
+  await page.click('#rename');
+  await page.fill('#title','旅行');
+  await page.click('#confirm');
   await expect(page.locator('#batch-name')).toHaveText('旅行');
   await page.click('#parse');
   await expect(page.locator('#summary')).toContainText('已选 1 张');

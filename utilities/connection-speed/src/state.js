@@ -115,7 +115,7 @@ let pinnedPair = null;
 /** @type {Domestic|null} */
 let domestic = null;
 let paired = false;
-let privacyMaskOn = false;
+let privacyMaskOn = !!$('privacy-mask').checked;
 /** @type {AiCheckRecord[]} */
 let aiHistory = [];
 /** @type {string[]} */

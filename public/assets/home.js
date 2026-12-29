@@ -4,11 +4,12 @@ import { canonicalPost } from './instagram-links.js';
 const form = document.getElementById('link-form');
 const input = document.getElementById('quick-link');
 const message = document.getElementById('link-message');
+const action=document.getElementById('open-link');
 const copy = document.getElementById('copy-link');
-if (!form || !(input instanceof HTMLInputElement) || !message || !copy) {
+if (!form || !(input instanceof HTMLInputElement) || !message || !action || !copy) {
   throw new Error('链接输入控件不完整，请刷新页面。');
 }
-const invalid = '请粘贴一条完整的公众号文章或 Instagram 帖子链接。多个链接可在工具内批量添加。';
+const invalid = '请粘贴完整的公众号文章或 Instagram 帖子链接。';
 const desktopHint = '归档需要电脑上的 Chrome 扩展。';
 
 /** @param {string} value */
@@ -43,66 +44,62 @@ input.addEventListener('paste',event=>{
   input.setRangeText(normalized,input.selectionStart||0,input.selectionEnd||0,'end');
   input.dispatchEvent(new Event('input'));
 });
-/** @param {string} raw */
-function group(raw) {
-  const links=raw.trim().split(/\s+/);
-  if(links.length<2)return null;
-  const items=links.map(identify);
-  if(items.some(item=>!item.link))return null;
-  return [...new Set(items.map(item=>item.link))].join('\n');
+/** Recognise the same text on paste, on edit and on submit. Don't silently drop a bad URL.
+ * @param {string} raw */
+function collect(raw){
+  const found=raw.match(/https?:\/\/[^\s<>\[\]()，。；！？、：”’」』》]+/gi)||[];
+  if(!found.length || found.length!==(raw.match(/https?:\/\//gi)||[]).length)return {error:invalid};
+  const items=found.map(identify);
+  const bad=items.findIndex(i=>!i.link);
+  if(bad!==-1)return {error:(found.length>1?'第 '+(bad+1)+' 条无法识别。':'')+items[bad].error};
+  const posts=new Set(items.filter(t=>t.path==='/instagram/').map(t=>t.link));
+  const articles=new Set(items.filter(t=>t.path==='/wechat/').map(t=>t.link));
+  if(posts.size>10||articles.size>100)return {error:'一次最多 10 个帖子和 100 篇文章，请分批粘贴。'};
+  const links=[...new Set(items.map(t=>t.link))];
+  const total=[posts.size?posts.size+' 个帖子':'',articles.size?articles.size+' 篇文章':''].filter(Boolean).join('、');
+  const hint=total+(links.length<found.length?'，已合并重复链接':'')+'。';
+  return {links,path:items[0].path,hint};
 }
-let revision = 0;
-form.hidden = false;
-form.addEventListener('submit', event => {
+let revision=0;
+form.hidden=false;
+form.addEventListener('submit',event=>{
   event.preventDefault();
   revision++;
-  const list=group(input.value);
-  if(list){
+  const result=collect(input.value);
+  if(!result.links||!result.path){
+    input.setAttribute('aria-invalid','true');
+    message.textContent=result.error||invalid;
+    copy.hidden=true;input.focus();return;
+  }
+  if(result.links.length>1){
     try{
-      sessionStorage.setItem('toolbox-import',list);
+      sessionStorage.setItem('toolbox-import',result.links.join('\n'));
       location.assign('/batches/#import');
-    }catch{message.textContent='无法在此浏览器中交接，请打开「我的批次」手动粘贴。';}
+    }catch{message.textContent='无法传递链接，请打开「我的批次」手动粘贴。';}
     return;
   }
-  const result = identify(input.value);
-  if (!result.link || !result.path) {
-    input.setAttribute('aria-invalid', 'true');
-    message.textContent = result.error || invalid;
-    copy.hidden = true;
-    input.focus();
-    return;
-  }
-  input.value = '';
-  message.textContent = '';
-  copy.hidden = true;
-  location.assign(result.path + '#' + new URLSearchParams({ url: result.link }));
+  const link=result.links[0];
+  if(link)location.assign(result.path+'#'+new URLSearchParams({url:link}));
 });
-
-input.addEventListener('input', () => {
+function refreshLink(){
+  if(!input||!message||!copy||!action||!(input instanceof HTMLInputElement))return;
   revision++;
   input.removeAttribute('aria-invalid');
-  if(group(input.value)){
-    copy.hidden=true;
-    message.textContent='已识别多条链接。打开后可按平台分组，确认后再保存。';
-    return;
-  }
-  const result = identify(input.value);
-  copy.hidden = result.path !== '/wechat/';
-  if (result.error) {
-    message.textContent = '';
-  } else {
-    message.textContent = result.path === '/wechat/'
-      ? '已识别公众号文章。' + desktopHint
-      : '已识别 Instagram 帖子。打开后可继续添加链接。';
-  }
-});
-
+  const result=collect(input.value);
+  const batch=result.links&&result.links.length>1;
+  const article=result.path==='/wechat/';
+  action.textContent=!result.links?'继续':batch?'整理批次':article?'整理文章':'挑选照片';
+  copy.hidden=!!batch||!article;
+  message.textContent=result.links?result.hint+(batch?'确认后再保存到本机。':article?desktopHint:'点击读取前，链接只留在浏览器。'):'';
+}
+input.addEventListener('input',refreshLink);
+window.addEventListener('pageshow',refreshLink);
 copy.addEventListener('click', async () => {
-  const result = identify(input.value);
-  if (result.path !== '/wechat/') return;
+  const result = collect(input.value);
+  if (result.path !== '/wechat/'||!result.links?.[0]) return;
   const current = ++revision;
   try {
-    await navigator.clipboard.writeText(result.link);
+    await navigator.clipboard.writeText(result.links[0]);
     if (revision === current) message.textContent = '已复制文章链接。' + desktopHint;
   } catch {
     if (revision !== current) return;

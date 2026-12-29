@@ -97,6 +97,8 @@ async function run(browser) {
   activeApi = midnight;
   await page.goto(origin + '/privacy/');
   assert.match(await $('#privacy-content').innerText(), /不会自动清理/);
+  await $('#policy-02 summary').click();
+  assert.match(await $('#policy-02').innerText(),/不会自动清理事件明细/);
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await $('html').evaluate(el => el.scrollWidth <= innerWidth));

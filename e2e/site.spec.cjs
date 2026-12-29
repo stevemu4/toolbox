@@ -50,6 +50,7 @@ test('wechat draft and deduplication',async({page:p})=>{
 })
 test('light speed mock and persistence',async({page:p})=>{
  await p.goto('/network/')
+ await p.click('#tune')
  await p.locator('#mode').selectOption('light')
  await p.locator('#start').click()
  await expect(p.locator('#status')).toContainText('已保存',{timeout:25000})

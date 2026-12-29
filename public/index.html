@@ -7,9 +7,9 @@
   <title>轻工具 · 日常工具台</title>
   <meta name="description" content="测量网络连接、下载 Instagram 照片、将公众号文章存档到本机。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/site.css?v=6">
+  <link rel="stylesheet" href="/assets/site.css?v=7">
   <script defer src="/assets/analytics.js?v=6"></script>
-  <script type="module" src="/assets/home.js?v=6"></script>
+  <script type="module" src="/assets/home.js?v=7"></script>
 </head>
 <body>
 <a class="skip" href="#tools">跳至工具目录</a>
@@ -27,8 +27,8 @@
         <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">
           <path d="M10 14 14 10m-3-3 3-3a4.25 4.25 0 0 1 6 6l-3 3m-4 4-3 3a4.25 4.25 0 0 1-6-6l3-3"/>
         </svg>
-        <input type="text" inputmode="url" id="quick-link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100000" placeholder="粘贴一条链接" aria-describedby="link-message">
-        <button type="submit">打开</button>
+        <input type="text" inputmode="url" id="quick-link" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="100000" placeholder="粘贴链接，可多条" aria-describedby="link-message">
+        <button id="open-link" type="submit">继续</button>
       </div>
       <div class="link-result">
         <span id="link-message" role="status"></span>
@@ -46,8 +46,8 @@
         </div>
         <div class="tool-info">
           <h3>网络测速</h3>
-          <p>对比国内与海外网速，<span>检测 AI 连接稳定性。</span></p>
-          <div class="tool-meta"><span class="go">开始测速</span><span>记录存本机</span></div>
+          <p>测国内和海外网速，<span>也可单独测 AI 连接。</span></p>
+          <div class="tool-meta"><span class="go">打开测速页</span><span>记录存本机</span></div>
         </div>
       </a>
       <a class="tool-card instagram" href="/instagram/">
@@ -78,10 +78,10 @@
     <div class="faq">
       <details><summary data-n="01">手机上可以用哪些工具？</summary><p>手机浏览器可以测速，也可以打开照片工具。公众号存档需要电脑上的 Chrome 扩展来打开文章、截图和生成 ZIP。</p></details>
       <details><summary data-n="02">链接要用哪种格式？</summary><p>粘贴公开 Instagram 照片帖或公众号文章的完整链接。链接会填到对应工具，确认后再开始处理。一次粘贴多条链接，打开后可按照片和文章分别保存。</p></details>
-      <details><summary data-n="03">我的记录和文件保存在哪里？</summary><p>测速历史保存在当前浏览器。公众号文件在本机扩展中打包，下载后可在浏览器的下载记录中找到。Instagram 工具会请求帖子和照片来准备下载。</p><a href="/privacy/">查看隐私说明</a></details>
+      <details><summary data-n="03">记录和文件存在哪儿？</summary><p>测速历史保存在当前浏览器。公众号文件在本机扩展中打包，下载后可在浏览器的下载记录中找到。Instagram 工具会请求帖子和照片来准备下载。</p><a href="/privacy/">查看隐私说明</a></details>
     </div>
   </section>
 </main>
-<footer><span class="footer-brand"><img src="/favicon.svg" width="20" height="20" alt="">轻工具</span><div><a href="/privacy/">隐私说明</a><a href="/stats/">访问统计</a></div></footer>
+<footer><span class="footer-brand"><img src="/favicon.svg" width="20" height="20" alt="">轻工具</span><div><a href="/privacy/">隐私说明</a><a href="/stats/">访问统计（管理员）</a></div></footer>
 </body>
 </html>

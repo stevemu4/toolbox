@@ -45,18 +45,6 @@ function metric(kind, mbps) {
 function setRunning(kind) {
   const running = Boolean(kind);
   activeKind = typeof kind === 'string' ? kind : (kind ? 'speed' : null);
-  if(typeof document.querySelectorAll==='function'){
-    $('quick-follow').hidden=activeKind!=='ai';
-    $('fast-ai').hidden=activeKind==='ai';
-    $('suite-links').hidden=activeKind!=='suite';
-    document.body.classList.toggle('probing',activeKind==='ai');
-    document.body.classList.toggle('testing',running);
-    if(activeKind==='speed'||activeKind==='suite')$('measurement').setAttribute('open','');
-    if(running){
-      $(activeKind==='ai'?'ai-verdict':'speed-verdict').append($('verdict-panel'));
-      $(activeKind==='ai'?'diagnosis-details':'diagnosis-grid').append($('verdict-cards'));
-    }
-  }
   $('start').disabled = running;
   $('start').hidden = activeKind === 'speed';
   $('stop').hidden = activeKind !== 'speed';
@@ -64,8 +52,6 @@ function setRunning(kind) {
   $('target').disabled = running;
   $('label').disabled = running;
   $('ai-run').disabled = running;
-  const launch=optEl('fast-ai');
-  if(launch) /** @type {HTMLButtonElement} */(launch).disabled=running;
   $('ai-run').hidden = activeKind === 'ai';
   const aiStop = optEl('ai-stop');
   if (aiStop) aiStop.hidden = activeKind !== 'ai';
@@ -80,6 +66,7 @@ function setRunning(kind) {
   if (suiteDeep) suiteDeep.hidden = activeKind === 'suite';
   if (suiteStop) suiteStop.hidden = activeKind !== 'suite';
   if (typeof document.querySelectorAll === 'function') {
+    reflectActivity();
     document.querySelectorAll('#ai-target-picks input').forEach(el => {
       (/** @type {HTMLInputElement} */ (el)).disabled = running;
     });
@@ -505,8 +492,8 @@ async function start(saveDirect = false, suiteController = null) {
       active = null;
       const returnFocus = document.activeElement === $('stop');
       setRunning(null);
-      if (returnFocus) (baseFocus ? $('cn-confirm') : $('start')).focus();
-      $('start').textContent = saveDirect ? '开始测速' : '再测一次';
+      if (returnFocus) (baseFocus ? $('cn-confirm') : $('start')).focus({preventScroll:true});
+      if(saveDirect)$('start').textContent='开始测速';
     }
     try { analytics()?.end(outcome); } catch { /* Keep controls available. */ }
   }
@@ -565,6 +552,7 @@ function showMode() {
   $('mode-help').textContent = mode.name + ' · 最多 ' + amount + ' MB，另计请求开销。';
   $('cn-save').textContent = '测量并保存国内基准 · ' + cn + ' MB';
   if (!active) {
+    if(typeof document.querySelectorAll==='function' && $('status').textContent!=='等待开始')return;
     $('domestic').hidden = target === 'global';
     $('international').hidden = target === 'cn';
   }

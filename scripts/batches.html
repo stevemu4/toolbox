@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>批次工作台 · 轻工具</title>
+  <title>我的批次 · 轻工具</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/instagram.css?v=12">
-  <link rel="stylesheet" href="/assets/workbench.css?v=2">
+  <link rel="stylesheet" href="/assets/instagram.css?v=13">
+  <link rel="stylesheet" href="/assets/workbench.css?v=3">
 </head>
 <body>
 <a class="skip" href="#content">跳至当前批次</a>
@@ -15,7 +15,7 @@
   <button id="create" class="solid" disabled>＋　新建批次</button>
   <button id="open-tasks" aria-pressed="true">我的批次</button>
   <button id="open-log" aria-pressed="false">导出记录</button>
-  <a href="/wechat/">公众号采集与领取</a>
+  <a href="/wechat/">公众号存档</a>
   <a href="/network/">网络测速</a>
   <label for="filter">本机批次</label>
   <input type="search" id="filter" placeholder="查找名称或链接">
@@ -23,15 +23,19 @@
   <a href="/privacy/" class="privacy">本机存储与隐私</a>
 </aside>
 <main id="content">
-  <nav><button id="menu" aria-expanded="false" aria-controls="rail">☰　批次</button>
-    <a href="/">工具目录</a><span> / </span>批次工作台
+  <nav><button id="menu" aria-expanded="false" aria-controls="rail">☰　菜单</button>
+    <a href="/">工具目录</a><span> / </span>我的批次
     <button id="create-small" disabled>＋ 新建</button>
   </nav>
   <p id="feedback" role="status">正在读取本机批次…</p>
+  <div id="removed" hidden>
+    <p role="status" id="removed-note"></p><button id="recover" type="button" class="solid">撤销移除</button>
+    <button id="dismiss" type="button">关闭</button>
+  </div>
   <div id="blank" hidden>
     <div class="sheet-art" aria-hidden="true"><i></i><i></i><i></i></div>
-    <h1>把未完成的工作留在这里</h1>
-    <p>给一组照片或文章起个名字。下次回来，继续挑图或归档。</p>
+    <h1 id="empty-title">把链接存成批次</h1>
+    <p id="empty-help">粘贴照片或文章链接，下次用这个浏览器继续挑图或存档。</p>
     <button class="solid" id="first">新建批次</button>
     <a href="/instagram/">只用一次，直接选图</a>
   </div>
@@ -41,7 +45,12 @@
       <h1 id="batch-name"></h1>
       <button id="rename">改名</button>
       <button id="copy-batch">另存副本</button>
-      <button id="forget">移除</button>
+      <button id="forget" aria-expanded="false" aria-controls="remove-panel">移除</button>
+    </div>
+    <div id="remove-panel" hidden role="group" aria-labelledby="remove-question">
+      <strong id="remove-question"></strong>
+      <p>将移除本机的链接、勾选和导出记录。已下载的文件和扩展存档会保留。</p>
+      <button id="keep" class="solid">保留批次</button><button id="confirm-remove">确认移除</button>
     </div>
     <p id="subtitle"></p>
     <div id="articles" hidden>
@@ -89,17 +98,17 @@
 <dialog id="editor" aria-labelledby="editor-heading">
   <form id="new-form">
     <h2 id="editor-heading">新建批次</h2>
-    <label for="title">批次名称</label><input id="title" maxlength="60" required autocomplete="off" placeholder="例如，春季上新参考">
     <div id="source-fields">
       <label for="urls">公开帖子或公众号文章链接</label>
-      <textarea id="urls" rows="6" placeholder="每行一条，支持混合粘贴" maxlength="100000" spellcheck="false"></textarea>
+      <textarea id="urls" rows="6" placeholder="可直接粘贴含多个链接的文字" maxlength="100000" spellcheck="false"></textarea>
       <p id="counts" role="status"></p>
     </div>
-    <p>名称、有效链接、照片选择和导出记录会保存在此浏览器中。不同平台分别建立批次。</p>
+    <label for="title" id="name-hint">批次名称</label><input id="title" maxlength="60" autocomplete="off">
+    <p>仅保存在当前浏览器。</p>
     <p id="problem" role="alert"></p>
     <div class="actions"><button type="button" class="cancel">取消</button><button type="submit" class="solid" id="confirm">保存到本机</button></div>
   </form>
 </dialog>
 <dialog id="lightbox" aria-label="大图预览"><img id="full" alt=""><button class="cancel">关闭</button></dialog>
-<script type="module" src="/assets/workbench.js?v=3"></script>
+<script type="module" src="/assets/workbench.js?v=4"></script>
 </body></html>

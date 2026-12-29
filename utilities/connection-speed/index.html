@@ -625,31 +625,241 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
  .ai-card .state-pill{max-width:96px}
 }
 @media(prefers-contrast:more){:root{--border:var(--text);--sub:var(--text)}}
+/* One task per page, with settings and past results kept in context */
+:root{--content:1040px}
+header h1 b{font-weight:inherit}
+header h1 span{vertical-align:0}
+.mast nav a{min-width:60px}
+.mast nav a[aria-disabled=true]{opacity:.64;cursor:default}
+.quiet{color:var(--sub);background:none;padding:6px 10px;font-weight:500;gap:8px}
+.quiet[aria-expanded=true]{background:var(--wash);color:var(--hot)}
+.quiet svg{width:19px}
+#preferences{padding:18px 24px;margin:0 0 18px;border:1px solid var(--border);border-radius:16px;background:var(--sheet)}
+#preferences label,#preferences summary{font-size:.9375rem}
+.choice-line,.selects>div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.choice-line{justify-content:space-between}
+.choice-line .selects{gap:24px;flex-wrap:wrap}
+#preferences .selects select,#preferences .ai-profile-row select{background:var(--tile);border:1px solid var(--border)}
+#preferences #ai-options{padding:12px 0 0;border:none}
+#preferences #notes{border:0}
+#preferences #label{background:var(--tile)}
+#preferences #pref-done{margin:8px 0 0 auto;display:flex;padding-inline:24px}
+#preferences small{line-height:1.55}
+#preferences #cadence-note,#ai-notice,.confirm small{font-size:.875rem;line-height:1.6}
+#preferences .confirm{align-items:flex-start}
+#preferences .ai-pick{background:var(--tile)}
+#preferences .ai-profile-row{justify-content:flex-start}
+#preferences .privacy-optin-box{border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding-block:6px}
+#preferences .ai-custom{padding-block:4px}
+#preferences #base-settings>summary{color:var(--sub);font-weight:450}
+body[data-task="speed"] #ai-cooldown{display:none}
+#settings .dial-settings{display:flex;align-items:center;justify-content:space-between;gap:18px}
+#settings .action-row button{min-width:174px;min-height:52px;font-weight:640;font-size:1.0625rem;padding:10px 24px;gap:20px}
+#settings .action-row .primary{background:#ff783d;border:none;color:#201208}
+#settings .action-row .primary:hover{background:#ff925e}
+.action-row .primary:after{content:"";width:0;height:0;border-left:9px solid currentColor;border-block:6px solid transparent}
+#settings .action-row .stop{background:#fff1eb;color:#982b0b}
+.action-row .stop:after{content:"";width:10px;height:10px;background:currentColor}
+#settings .context p{font-size:.9375rem;line-height:1.55;margin:0;color:#e1ded7}
+#settings .context #check-progress{color:#ffb48c}
+#service{padding:26px var(--inset) 34px;background:radial-gradient(ellipse at 82% 150%,#a346202e,transparent 65%)}
+#service .service-head{justify-content:space-between;min-height:44px}
+#service h2{color:#fff;font-size:1.3125rem;font-weight:570}
+#service .quiet{color:#ffad7b;padding-right:2px}
+#quick-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 46px;margin:16px 0 0}
+#quick-list .service-row{border:0;border-top:1px solid #ffffff24;padding:18px 0;gap:12px}
+#quick-list .service-icon{background:#272625;border:1px solid #ffffff21;color:#ffa37a}
+#quick-list .service-icon.google{color:#8fbbff}
+#quick-list .service-icon.openai{color:#9fe0c6}
+#quick-list small,#quick-list .service-state:not(.warn,.danger,.ok){color:#cbc5be}
+#quick-list .service-state{max-width:45%;text-align:right}
+#ai-progress{height:5px;border-radius:0;background:#ffffff20;margin:0;position:absolute;bottom:0}
+#ai-progress::-webkit-progress-value{background:#ff733a}
+#ai-cooldown{margin-top:16px}
+#ai-state,#suite-status{margin:16px 0;color:var(--sub);font-size:.9375rem}
+#ai-state strong{font-weight:500}
+#session details,#library,#trend-section,#base-settings{margin-top:0;border-top:1px solid var(--border);border-bottom:0}
+#session summary,#library>summary,.explain summary{padding:12px 0;min-height:58px;font-size:1rem}
+#session .ai-card summary{min-height:44px;font-size:.875rem;padding:6px 0}
+#session #speed-feedback{color:var(--hot);padding:10px 0}
+#session #verdict-panel{margin:0 0 14px;padding-block:16px}
+#verdict-panel .verdict-head h2,#verdict-panel #verdict-summary{margin:0 0 6px}
+#verdict-panel #verdict-summary{font-size:1.1875rem;letter-spacing:-.02em}
+#verdict-panel .verdict-rules{border:0;margin:0 18px 0 0}
+#verdict-panel .verdict-rules:not([open]){display:inline-block}
+#verdict-panel .verdict-rules summary{font-size:.9375rem;min-height:44px;color:var(--hot);padding-block:6px}
+#session .verdict-grid{margin-top:12px}
+#ai-results>details[open]{padding-bottom:18px}
+#session #ai-egress-wrap{max-height:none}
+#library{margin-top:18px}
+#record-count{font-size:.875rem;color:var(--sub);margin-left:auto;font-weight:430}
+#history-title{display:none}
+#library #records{margin-top:0;padding:0 0 24px}
+#library #trend-panel{padding-bottom:12px}
+#ai-clear{margin-top:10px}
+.explain{margin-top:10px}
+.explain .help.panel{padding:0;border-bottom:0}
+.explain summary{color:var(--sub);font-weight:450}
+.explain details[open]{padding-bottom:18px}
+#undo-bar{position:fixed;bottom:max(28px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);z-index:32;background:var(--text);color:var(--sheet);display:flex;align-items:center;gap:16px;padding:8px 12px 8px 22px;max-width:96vw;width:max-content;border-radius:18px}
+#restore-ai{background:var(--sheet);color:var(--hot);flex:none}
+#undo-bar:not([hidden])+#notice{bottom:104px}
+@media(min-width:940px){
+ #quick-list:has(>:nth-child(3):last-child){grid-template-columns:repeat(3,minmax(0,1fr));gap:22px}
+ #quick-list:has(>:nth-child(3):last-child) .service-row{display:grid;grid-template-columns:auto 1fr;gap:12px}
+ #quick-list:has(>:nth-child(3):last-child) .service-state{grid-column:2;max-width:100%;margin:0;justify-self:start}
+}
+@media(max-width:710px){
+ :root{scroll-padding-top:12px}
+ .mast nav a{min-width:auto;font-size:.9375rem}
+ .mast nav{justify-content:space-around}
+ .quiet{font-size:.875rem;padding-right:2px}
+ #preferences{padding:12px 14px}
+ .choice-line .selects{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;width:100%}
+ .selects>div{gap:4px}
+ #preferences .selects select{width:100%;font-size:.9375rem;padding-inline:8px}
+ #settings .dial-settings{gap:12px;align-items:stretch}
+ #settings .context p{font-size:.8125rem;text-align:center}
+ #settings .action-row{margin:0}
+ #settings .action-row button{width:100%;min-height:48px}
+ #service{padding:14px var(--inset) 8px}
+ #service h2{font-size:1.125rem}
+ #quick-list{grid-template-columns:1fr;margin-top:8px}
+ #quick-list .service-row{padding:14px 0;gap:10px}
+ #quick-list strong{font-size:.9375rem}
+ #quick-list .service-icon{width:34px;height:34px}
+ #quick-list .service-icon svg{width:20px}
+ #quick-list .service-state{font-size:.8125rem;padding-inline:6px}
+ #session #verdict-summary{font-size:1.0625rem}
+ #session summary,#library>summary,.explain summary{font-size:.9375rem}
+ #record-count{font-size:.8125rem}
+ footer{padding-block:10px}
+}
+@media(max-width:380px),(max-width:710px) and (max-height:730px){
+ .gauge{max-width:220px}
+ .meter{min-height:0;padding-block:8px 14px;gap:2px}
+ .numbers h2{font-size:.8125rem}
+ #settings .speed-value{margin:4px auto 10px}
+ .speed-value strong{font-size:2.875rem}
+ header{margin:12px 0}
+ #service .service-row{padding:8px 0}
+ #settings .dial-settings{padding-block:10px 14px}
+}
+@media(max-height:500px) and (orientation:landscape){
+ .mast{display:flex;min-height:48px;padding-top:0}
+ .mast nav{gap:12px}
+ .mast nav a,.return{font-size:.8125rem}
+ .mast .brand span,.mast .brand img{display:none}
+ header{margin:4px 0}
+ header h1{font-size:1.625rem}
+ .gauge{width:40%;max-width:210px}
+ #settings .meter{flex-direction:row;padding:8px 20px;min-height:0}
+ .speed-value strong{font-size:2.5rem}
+ #settings .dial-settings{flex-direction:row;padding:8px 18px;min-height:0}
+ #settings .action-row button{width:auto;min-width:128px;min-height:44px;font-size:.9375rem}
+ .dial-settings .context p{text-align:left}
+}
+
+@media (max-height:500px) and (orientation:landscape){
+ #quick-list{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+ #quick-list .service-row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding-block:6px}
+ #service{padding-block:4px}
+ #quick-list .service-icon,#quick-list small{display:none}
+ #quick-list .service-state{margin-left:0;max-width:none}
+}
+
+@media (max-width:710px),(max-height:740px){
+ #service[data-compact=true] #quick-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12px}
+ #service[data-compact=true] #quick-list .service-row{padding:10px 0;gap:0}
+ #service[data-compact=true] #quick-list strong{font-size:.875rem;line-height:1.35}
+ #service[data-compact=true] #quick-list :is(small,.service-icon,.service-state){display:none}
+}
+@media (max-height:500px) and (orientation:landscape){
+ #service[data-compact=true] #quick-list{grid-template-columns:repeat(4,minmax(0,1fr))}
+ #service[data-compact=true] #quick-list strong{font-size:.8125rem}
+}
 </style>
 </head>
-<body>
-  <a class="skip" href="#overview">跳到测速</a>
+<body id="top">
+  <a class="skip" href="#content">跳到检测</a>
   <div class="page-head">
     <div class="mast">
       <a class="brand" href="https://tools.auspex-ai.cn/"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTQiIGZpbGw9IiMxNjE1MTMiLz48cmVjdCB4PSIxNCIgeT0iMTkiIHdpZHRoPSIyMiIgaGVpZ2h0PSI2IiByeD0iMyIgZmlsbD0iI2YyZWZlOCIvPjxyZWN0IHg9IjE0IiB5PSIzOSIgd2lkdGg9IjM2IiBoZWlnaHQ9IjYiIHJ4PSIzIiBmaWxsPSIjZjJlZmU4Ii8+PGNpcmNsZSBjeD0iNDYiIGN5PSIyMiIgcj0iNiIgZmlsbD0iI2ZmNGYwMCIvPjwvc3ZnPgo=" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a>
-      <nav aria-label="测速页目录">
-        <a href="#overview" data-nav="overview" aria-current="location">网络测速</a>
-        <a href="#ai" data-nav="ai">AI 检测</a>
-        <a href="#privacy-tests" data-nav="privacy-tests">出口与隐私</a>
-        <a href="#records" data-nav="records">历史对比</a>
+      <nav aria-label="选择检测项目">
+        <a href="#overview" data-task="speed" aria-current="page">测网速</a>
+        <a href="#ai" data-task="ai">测 AI 连接</a>
+        <a href="#suite" data-task="suite">一起测</a>
       </nav>
       <a class="return" href="https://tools.auspex-ai.cn/"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12H4 M10 6l-6 6 6 6"/></svg>工具目录</a>
     </div>
     <div class="ruler" aria-hidden="true"></div>
   </div>
-  <main>
+  <main id="content">
     <header id="overview">
-      <h1>网络测速与诊断<span aria-hidden="true"></span></h1>
-      <div class="tools"><a class="note-link" href="#notes" aria-label="线路备注"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 4H5q-2 0-2 2v13q0 2 2 2h13q2 0 2-2v-8 M18 3q2-2 3 0t-1 3L11 15l-4 1 1-4Z"/></svg>线路备注</a><label class="mask-toggle"><span>隐藏 IP</span><input role="switch" type="checkbox" id="privacy-mask"></label></div>
+      <h1><b id="task-name">网络测速</b><span aria-hidden="true"></span></h1>
+      <div class="tools">
+        <button type="button" class="quiet" id="tune" aria-expanded="false" aria-controls="preferences">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10 M3 17h10m5 0h3 M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg><span>调整设置</span>
+        </button>
+      </div>
     </header>
-    <div class="workspace">
-      <form class="dial" id="settings">
-        <div class="meter">
+    <section id="preferences" aria-label="检测设置" hidden>
+      <div class="choice-line">
+          <div id="speed-options" class="selects"><div><label for="target">测速范围</label>
+        <select id="target">
+          <option value="both">国内 + 海外</option>
+          <option value="cn">仅国内</option>
+          <option value="global">仅海外</option>
+        </select>
+        </div><div><label for="mode">测试模式</label>
+        <select id="mode">
+          <option value="light">省流量</option>
+          <option value="quick" selected>快速</option>
+          <option value="standard">标准</option>
+        </select>
+        </div></div>
+        <label class="mask-toggle"><input role="switch" type="checkbox" id="privacy-mask" checked><span>隐藏 IP</span></label>
+      </div>
+      <div class="ai-options" id="ai-options"><div class="ai-config">
+        <div class="ai-profile-row">
+          <label for="ai-profile">检测模式</label>
+          <select id="ai-profile">
+            <option value="quick">快速 · 6 轮</option>
+            <option value="deep">深度 · 12 轮并复测</option>
+          </select>
+        </div>
+        <p id="cadence-note">Claude 网页和 Anthropic API 每项快测 3 次，深测 8 次。Cloudflare 分别采样 6 次和 18 次，单独统计线路稳定性。</p>
+        <details class="ai-custom" id="ai-custom">
+          <summary id="target-summary">选择服务</summary>
+          <div class="ai-target-picks" id="ai-target-picks"></div>
+        </details>
+
+      </div>
+
+      <details class="privacy-optin-box" id="privacy-tests"><summary>额外检查 IP、语音和 DNS</summary>
+          <p>仅本次生效。勾选后再开始，会向对应服务发送请求。</p>
+          <label class="confirm"><input type="checkbox" id="ai-ipstack"><span>对比 IPv4 和 IPv6 出口<br><small>向 1.1.1.1、icanhazip、ident.me 查询公网 IP。</small></span></label>
+          <label class="confirm"><input type="checkbox" id="ai-udp"><span>检查语音连接的 UDP 出口<br><small>通过 WebRTC 联系 Google 和 Cloudflare 的 STUN 服务，可能获取局域网地址。</small></span></label>
+          <label class="confirm"><input type="checkbox" id="ai-dns"><span>检查 DNS 解析位置<br><small>查询 edns.ip-api.com，可能透露解析器与运营商子网。结果只代表这次查询。</small></span></label>
+        </details><p id="ai-notice">检测不携带账号凭据。网页有回应，也可能还需要登录或验证。</p>
+      </div>
+    <div id="notes" class="preset-bar" aria-label="常用节点快捷备注">
+          <label class="preset-label" for="label"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 4H5q-2 0-2 2v13q0 2 2 2h13q2 0 2-2v-8 M18 3q2-2 3 0t-1 3L11 15l-4 1 1-4Z"/></svg>线路备注</label>
+          <input id="label" placeholder="可选，便于对比" maxlength="60" autocomplete="off">
+          <button type="button" class="chip-btn" id="forget-label" hidden>移除备注</button><div class="preset-chips" id="node-presets"></div>
+          <button type="button" class="chip-btn" id="node-preset-add">保存备注</button>
+        </div>
+      <details id="base-settings"><summary>设置国内直连基准</summary>
+    <section class="cn-base panel" id="cn-base" tabindex="-1">
+      <div><h2>国内直连基准</h2><p id="cn-info"></p><p id="cn-note" role="status"></p></div>
+      <div><label class="confirm"><input type="checkbox" id="cn-confirm">我已关闭代理或 VPN</label>
+      <button type="button" class="secondary" id="cn-save" disabled>测量并保存国内基准</button></div>
+    </section>
+      </details>
+      <button id="pref-done" class="secondary" type="button">完成</button>
+    </section>
+    <form class="dial" id="settings">
+        <div class="meter" id="speed-meter">
           <div class="numbers">
             <h2><i class="live-dot" aria-hidden="true"></i><span id="dial-caption">等待测速</span></h2>
             <div class="speed-value"><strong id="dial-value">0.0</strong><span>Mbps</span></div>
@@ -660,57 +870,38 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
           </div>
           <div class="gauge"><svg id="scale" viewBox="0 0 480 262" aria-hidden="true"></svg></div>
         </div>
-        <div class="dial-settings">
-          <div class="selects"><div><label class="sr" for="target">测速范围</label>
-        <select id="target">
-          <option value="both">国内 + 海外</option>
-          <option value="cn">仅国内</option>
-          <option value="global">仅海外</option>
-        </select>
-        </div><div><label class="sr" for="mode">测试模式</label>
-        <select id="mode">
-          <option value="light">省流量</option>
-          <option value="quick" selected>快速</option>
-          <option value="standard">标准</option>
-        </select>
-        </div></div>
-          <p id="mode-help"></p>
-          <div class="action-row">
-            <button type="submit" class="primary" id="start">开始测速</button>
-            <button type="button" class="stop" id="stop" hidden>停止测速</button>
-          </div>
-        </div>
-        <div class="speed-stage"><a id="speed-feedback" href="#measurement" hidden></a></div>
-        <progress id="meter-progress" max="100" value="0" aria-label="当前测速进度" hidden></progress>
-      </form>
-      <section class="service">
-        <div class="service-head">
-          <h2>AI 服务</h2>
-          <div class="picker">
-            <button type="button" id="choose" aria-controls="pick-menu" aria-expanded="false"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h3m5 0h10 M3 17h10m5 0h3 M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0 M18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0"/></svg><span id="pick-label">选择目标</span></button>
-            <div class="menu" id="pick-menu" hidden>
-              <div class="menu-head"><strong>选择检测目标</strong><button id="pick-done" type="button">完成</button></div>
-              <div id="pick-items"></div>
-              <p>至少保留一个目标，设置会自动保存。</p>
-              <a class="text-link" href="#ai">更多检测设置 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a>
-            </div>
-          </div>
-          <div class="quick-actions"><button type="button" class="primary" id="fast-ai" aria-describedby="quick-hint">AI 快测 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></button><a id="quick-follow" class="primary" href="#ai" hidden>查看进度</a></div>
-        </div>
+      <section id="service" aria-label="本次 AI 检测" hidden>
+        <div class="service-head"><h2 id="ai-context">待检测</h2><button class="quiet" id="choose" type="button" aria-expanded="false" aria-controls="ai-custom">选择服务</button></div>
         <div class="service-list" id="quick-list"></div>
-        <div class="service-end"><p id="quick-hint"></p><a id="latest-ai" class="text-link" href="#ai" hidden>查看检测结果 <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-6-6 6 6-6 6"/></svg></a></div>
       </section>
-      <section class="panel suite-bar" aria-label="综合体检" id="suite-bar">
-        <div class="suite-intro"><span class="pulse"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M2 12h5l3-9 4 18 3-9h5"/></svg></span><div><h2>综合体检</h2><p id="suite-desc">国内外测速、负载延迟和所选 AI 服务</p></div></div>
-        <div class="suite-actions"><button type="button" class="secondary" id="suite-quick">快速体检</button>
-          <button type="button" class="secondary" id="suite-deep">深度体检</button>
-          <button type="button" class="stop" id="suite-stop" hidden>停止当前诊断</button>
+      <div class="dial-settings">
+        <div class="context">
+          <p id="mode-help"></p>
+          <p id="quick-hint"></p>
+          <p id="check-progress" role="status" hidden></p>
         </div>
-        <p id="suite-cooldown" class="cooldown-note" hidden></p>
-        <p id="suite-status" class="suite-status" role="status" hidden></p>
-        <div id="suite-links" hidden><a href="#measurement">查看网速</a><a href="#ai">查看 AI 检测</a></div>
-      </section>
-    </div>
+        <div class="action-row" id="speed-actions">
+          <button type="submit" class="primary" id="start">开始测速</button>
+          <button type="button" class="stop" id="stop" hidden>停止测速</button>
+        </div>
+        <div class="action-row" id="ai-actions" hidden>
+          <button type="button" class="primary" id="ai-run" aria-describedby="quick-hint">开始检测</button>
+          <button type="button" class="stop" id="ai-stop" hidden>停止检测</button>
+        </div>
+        <div class="action-row" id="suite-actions" hidden>
+          <button type="button" class="primary" id="suite-quick">开始体检</button>
+          <button type="button" class="primary" id="suite-deep" hidden>深度体检</button>
+          <button type="button" class="stop" id="suite-stop" hidden>停止体检</button>
+        </div>
+      </div>
+      <progress id="meter-progress" max="100" value="0" aria-label="当前测速进度" hidden></progress>
+      <progress id="ai-progress" value="0" max="100" aria-label="AI 检测进度" hidden></progress>
+    </form>
+    <p id="ai-cooldown" class="cooldown-note" hidden></p>
+    <section id="session" aria-label="本次检测" hidden>
+      <p id="suite-status" role="status" hidden></p>
+      <div id="ai-state" class="ai-line" hidden><strong id="ai-status" role="status"></strong><span id="ai-total"></span></div>
+      <div id="speed-summary" hidden><a id="speed-feedback" href="#measurement"></a></div>
     <div id="speed-verdict"><section class="panel verdict-panel" id="verdict-panel" hidden aria-labelledby="verdict-title">
       <div class="verdict-head">
         <div>
@@ -723,23 +914,16 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
         </div>
       </div>
       <div class="bg-warning" id="bg-warning" role="alert" hidden></div>
-      <div id="diagnosis-grid"><div class="verdict-grid" id="verdict-cards"></div></div>
-      <details class="verdict-rules"><summary>本轮分析与建议</summary><div id="diagnosis-details"></div><div class="verdict-qa" id="verdict-answers"></div></details>
+
+      <details class="verdict-rules"><summary>查看分析与建议</summary><div class="verdict-grid" id="verdict-cards"></div><div class="verdict-qa" id="verdict-answers"></div></details>
       <details class="verdict-rules" id="verdict-rules">
-        <summary>查看统计口径</summary>
+        <summary>判断依据</summary>
         <div id="verdict-rule-detail"></div>
       </details>
     </section>
 
     </div>
-    <div id="notes" class="preset-bar" aria-label="常用节点快捷备注">
-          <label class="preset-label" for="label"><svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M14 4H5q-2 0-2 2v13q0 2 2 2h13q2 0 2-2v-8 M18 3q2-2 3 0t-1 3L11 15l-4 1 1-4Z"/></svg>线路备注</label>
-          <input id="label" placeholder="可选，便于对比" maxlength="60" autocomplete="off">
-          <button type="button" class="chip-btn" id="forget-label" hidden>移除备注</button><div class="preset-chips" id="node-presets"></div>
-          <button type="button" class="chip-btn" id="node-preset-add">保存备注</button>
-        </div>
-
-    <details class="workbench" id="measurement"><summary>测速详情<span id="reading-note">国内与海外读数、延迟曲线和负载表现</span></summary>
+    <details class="workbench" id="measurement" hidden><summary>测速详情<span id="reading-note"></span></summary>
       <div class="readout panel">
         <div class="readout-head"><h2>实时读数</h2><span id="traffic">尚未消耗测速流量</span></div>
         <div id="domestic">
@@ -781,58 +965,26 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
         <p id="meta">国内请求也可能经过节点。全局代理下请参考已保存的直连基准。</p>
       </div>
       <a class="text-link" id="base-link" href="#cn-base">设置国内直连基准 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a></details>
-
-
-    <details class="help panel">
-      <summary>测速方法与结果说明</summary>
-      <p>国内使用 cdn.npmmirror.com 的公开文件，记录首轮请求后取三次小请求的中位延迟，再单连接下载 1 MB 或 4 MB。只测下载与延迟。结果反映当前访问该镜像的速度，CDN 调度和分流均会影响读数，无法据此确定物理机房或宽带上限。</p>
-      <p>海外目标为 speed.cloudflare.com，结果仅代表到本次接入机房的速度。空载延迟记录首轮请求与后续 7–10 次往返时间的 P50/P90/P95/Jitter，并在可读取时列出服务端计时。下载和上传阶段并发进行两路传输，同时运行低开销负载延迟探针测量 Bufferbloat（不计入传输字节）。Mbps 除以 8 即为 MB/s。</p>
-      <p>曲线显示当前阶段已完成传输量除以该阶段已用时间。每批传输完成或计时器更新时采样，横向间距不等于经过的时间。只保留最近 90 个点，切换到上传时重新绘制。</p>
-      <p>测速载荷受所选模式限制，协议开销另计。计量网络可选省流量模式。停止、超时或失败的测试不写入历史。比较时尽量保持模式、机房及其他网络活动一致。</p>
-    </details>
-
-    <section id="ai" class="panel ai-panel" tabindex="-1" aria-labelledby="ai-title">
-      <div class="ai-top">
-        <div>
-          <h2 id="ai-title"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect width="24" height="24" rx="7" fill="currentColor"/><path d="M3 13h4l3-7 4 12 3-7 2 2h2" stroke="#ff7035" stroke-width="1.8" stroke-linejoin="round"/></svg>AI 服务与出口</h2>
-          <p id="ai-context">各项结果按检测范围分别统计。</p>
-        </div>
-        <div class="ai-controls"><button type="button" class="secondary" id="ai-edit" aria-controls="ai-options" aria-expanded="true" hidden>检测设置</button>
-          <button type="button" class="primary" id="ai-run" aria-describedby="ai-notice">开始 AI 检测</button>
-          <button type="button" class="stop" id="ai-stop" hidden>停止检测</button>
-        </div>
-      </div>
-
-      <div class="ai-options" id="ai-options"><div class="ai-config">
-        <div class="ai-profile-row">
-          <label for="ai-profile">检测深度</label>
-          <select id="ai-profile">
-            <option value="quick">快速 · 6 轮，约 15–30 秒</option>
-            <option value="deep">深度 · 12 轮及后续复测</option>
-          </select>
-        </div>
-        <p id="cadence-note">Claude 网页和 Anthropic API 每项快测 3 次，深测 8 次。Cloudflare 分别采样 6 次和 18 次，单独统计线路稳定性。</p>
-        <details class="ai-custom" id="ai-custom">
-          <summary id="target-summary">选择检测目标</summary>
-          <div class="ai-target-picks" id="ai-target-picks"></div>
-        </details>
-
-      </div>
-
-      <details class="privacy-optin-box" id="privacy-tests"><summary>可选隐私检测 · 双栈、WebRTC、DNS</summary><a class="text-link" href="#egress-results" id="show-exits" hidden>查看 AI 出口结果</a> <a class="text-link" href="#route">查看测速出口与基准 <svg aria-hidden="true" class="icon" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></a>
-          <p class="optin-title">可选隐私与出口增强探测（默认关闭，勾选后会向相应第三方发起请求）</p>
-          <label class="confirm"><input type="checkbox" id="ai-ipstack"><span>多源 IPv4 / IPv6 出口交叉校验（请求 1.1.1.1、icanhazip、ident.me，核验分流与双栈状态）</span></label>
-          <label class="confirm"><input type="checkbox" id="ai-udp"><span>同时检查 UDP 出口（WebRTC / Google &amp; Cloudflare STUN，完整收集公网与局域网候选）</span></label>
-          <label class="confirm"><input type="checkbox" id="ai-dns"><span>DNS 解析路径 / EDNS 探测（请求 edns.ip-api.com，可能复用 DNS 缓存，可能暴露解析器与运营商子网）</span></label>
-        </details><p id="ai-notice">AI 快测与体检使用这里选中的目标和可选检测。请求不带账号凭据。跨域响应无法核实状态码、验证码或出口。少量样本的 P95 仅供参考。</p>
-      </div>
-      <p id="ai-cooldown" class="cooldown-note" hidden></p>
-      <div class="ai-line"><strong id="ai-status" role="status">等待检测</strong><span id="ai-total"></span></div>
-      <progress id="ai-progress" value="0" max="100" aria-label="AI 检测请求完成数"></progress>
-
-      <div id="ai-verdict"></div>
+      <details id="route-view" hidden><summary>查看海外出口与基准</summary>
+    <section id="route" class="route panel" aria-labelledby="route-title">
+      <div class="section-head"><h2 id="route-title"><span class="step" aria-hidden="true">C</span>海外出口</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
+      <dl class="identity">
+        <div><dt>出口 IP</dt><dd id="exit-ip">—</dd></div>
+        <div><dt>出口估计地区</dt><dd id="exit-region">—</dd></div>
+        <div><dt>Cloudflare 机房</dt><dd id="server-colo">—</dd></div>
+      </dl>
+      <p id="route-detail">测试前后各查询一次出口。使用 VPN 或分流客户端时，可在客户端连接记录中核对测速域名。</p>
+      <details>
+        <summary>设置海外出口基准</summary>
+        <p id="baseline-info"></p>
+        <label class="confirm"><input type="checkbox" id="baseline-confirm" disabled>我确认本次完整测试时已关闭 VPN 或代理</label>
+        <button type="button" class="secondary" id="save-baseline" disabled>将本次设为基准</button>
+        <p id="baseline-status" role="status"></p>
+      </details>
+    </section>
+      </details>
       <div id="ai-results" hidden>
-        <div class="ai-grid" id="ai-cards"></div>
+        <details id="ai-more"><summary>查看各项结果和延迟曲线</summary><div class="ai-grid" id="ai-cards"></div>
         <section id="cf-stability" hidden aria-label="Cloudflare 线路采样">
           <div class="cf-heading"><strong>Cloudflare 稳定性</strong><span id="cf-samples"></span></div>
           <div id="cf-strip" class="ai-strip" aria-hidden="true"></div>
@@ -860,7 +1012,8 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
 
 
 
-        <div class="egress-box" id="egress-results"><h3>AI 出口与隐私</h3>
+        </details>
+        <details id="check-route"><summary>查看出口和隐私检测结果</summary><div class="egress-box" id="egress-results">
           <div class="ai-line"><strong id="ai-route"></strong><span id="ai-stun"></span></div>
           <p id="ai-detail"></p>
           <p id="ai-repeat"></p>
@@ -889,7 +1042,8 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
           </div></details>
         </div>
 
-        <div class="ai-line ai-export-bar">
+        </details>
+        <details id="report-download"><summary>导出脱敏报告</summary><div class="ai-line ai-export-bar">
           <span id="ai-delta"></span>
           <div class="export-btns">
             <button type="button" class="secondary" id="ai-csv" hidden>导出脱敏 CSV</button>
@@ -897,54 +1051,22 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
             <button type="button" class="secondary" id="ai-json" hidden>导出脱敏数据 (.json)</button>
           </div>
         </div>
-      </div>
-
-      <details>
-        <summary>如何理解检测层级、状态分类与浏览器边界</summary>
-        <p>Claude、Anthropic API、ChatGPT 和 OpenAI 登录域测边缘接口。OpenAI 与 Gemini 的模型列表只核对预期的匿名鉴权提示或列表结构。异常返回可能来自服务、跨域限制或网络。Gemini 网页和 AI Studio 仅确认收到响应。</p>
-        <p>首轮限时 6 秒，其余并发轮次 4 秒。浏览器可以复用连接。Claude 网页和 Anthropic API 只在奇数轮采样，深度检测另加两轮串行复测。选中任意一项时，每轮另测 Cloudflare，深度模式再对 Cloudflare 做 6 次周期复测。其他目标保持原频率，OpenAI API 和 Gemini API 按选择保留周期复测。无法据此确认真实对话、账号、通话或断线保护状态。</p>
-        <p>请求超时率不能代替底层丢包率。同族地址分别比较。DNS 只展示探测服务回执，无法确定单个 AI 域名的解析路径。无结果不能排除泄露。</p>
-      </details>
-
-      </section>
-
-
-    <section id="route" class="route panel" aria-labelledby="route-title">
-      <div class="section-head"><h2 id="route-title"><span class="step" aria-hidden="true">C</span>海外出口与直连基准</h2><span class="route-state" id="route-state" role="status">等待出口查询</span></div>
-      <dl class="identity">
-        <div><dt>出口 IP</dt><dd id="exit-ip">—</dd></div>
-        <div><dt>出口估计地区</dt><dd id="exit-region">—</dd></div>
-        <div><dt>Cloudflare 机房</dt><dd id="server-colo">—</dd></div>
-      </dl>
-      <p id="route-detail">测试前后各查询一次出口。使用 VPN 或分流客户端时，可在客户端连接记录中核对测速域名。</p>
-      <details>
-        <summary>设置海外出口基准</summary>
-        <p id="baseline-info"></p>
-        <label class="confirm"><input type="checkbox" id="baseline-confirm" disabled>我确认本次完整测试时已关闭 VPN 或代理</label>
-        <button type="button" class="secondary" id="save-baseline" disabled>将本次设为基准</button>
-        <p id="baseline-status" role="status"></p>
-      </details>
+      </details></div>
     </section>
-
-    <section class="cn-base panel" id="cn-base" tabindex="-1">
-      <div><h2>国内直连基准</h2><p id="cn-info"></p><p id="cn-note" role="status"></p></div>
-      <div><label class="confirm"><input type="checkbox" id="cn-confirm">我已关闭代理或 VPN</label>
-      <button type="button" class="secondary" id="cn-save" disabled>测量并保存国内基准</button></div>
-    </section>
-
-
+    <details id="library" hidden>
+      <summary>历史记录<span id="record-count"></span></summary>
     <section id="records" class="history-section" aria-labelledby="history-title">
       <div class="section-head">
-        <div><h2 id="history-title"><span class="step" aria-hidden="true">B</span>历史趋势与测速记录</h2><p>最近 50 次完整海外测速与最近 30 次 AI 诊断，支持今日/昨日趋势、节点横向对比与时段稳定性分析。</p></div>
+        <div><h2 id="history-title"><span class="step" aria-hidden="true">B</span>历史记录</h2><p>只保留在此浏览器中，最多 50 次完整海外测速和 30 次 AI 检测。</p></div>
       </div>
 
       <details id="ai-log" hidden>
-        <summary>最近 AI 诊断记录 · 仅本机保留 30 次</summary>
+        <summary>AI 检测记录</summary>
         <div id="ai-history"></div>
-        <button type="button" id="ai-clear" class="secondary">清除检测记录</button>
+        <button type="button" id="ai-clear" class="secondary">清除 AI 记录</button>
       </details>
 
-      <div id="trend-panel" class="panel trend-panel" hidden>
+      <details id="trend-section"><summary>查看趋势与线路对比</summary><div id="trend-panel" class="panel trend-panel" hidden>
         <div class="trend-head">
           <h3>趋势与节点横向对比</h3>
           <span id="trend-day-delta" class="trend-delta"></span>
@@ -969,7 +1091,7 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
         </div>
       </div>
 
-      <div id="comparison" class="compare panel" hidden>
+      </details><div id="comparison" class="compare panel" hidden>
         <div class="compare-head">
           <h3>比较两次测速</h3>
           <button type="button" id="recent-pair" hidden>改用最近两次</button>
@@ -996,9 +1118,24 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
       <p id="copy-status" role="status"></p>
       <div id="history"></div>
     </section>
-
-
+    </details>
+    <section class="explain" aria-label="说明">
+    <details id="speed-help" class="help panel">
+      <summary>测速方法与结果说明</summary>
+      <p>国内使用 cdn.npmmirror.com 的公开文件，记录首轮请求后取三次小请求的中位延迟，再单连接下载 1 MB 或 4 MB。只测下载与延迟。结果反映当前访问该镜像的速度，CDN 调度和分流均会影响读数，无法据此确定物理机房或宽带上限。</p>
+      <p>海外目标为 speed.cloudflare.com，结果仅代表到本次接入机房的速度。空载延迟记录首轮请求与后续 7–10 次往返时间的 P50/P90/P95/Jitter，并在可读取时列出服务端计时。下载和上传阶段并发进行两路传输，同时运行低开销负载延迟探针测量 Bufferbloat（不计入传输字节）。Mbps 除以 8 即为 MB/s。</p>
+      <p>曲线显示当前阶段已完成传输量除以该阶段已用时间。每批传输完成或计时器更新时采样，横向间距不等于经过的时间。只保留最近 90 个点，切换到上传时重新绘制。</p>
+      <p>测速载荷受所选模式限制，协议开销另计。计量网络可选省流量模式。停止、超时或失败的测试不写入历史。比较时尽量保持模式、机房及其他网络活动一致。</p>
+    </details>
+      <details class="help panel" id="ai-help">
+        <summary>AI 检测能说明什么？</summary>
+        <p>Claude、Anthropic API、ChatGPT 和 OpenAI 登录域测边缘接口。OpenAI 与 Gemini 的模型列表只核对预期的匿名鉴权提示或列表结构。异常返回可能来自服务、跨域限制或网络。Gemini 网页和 AI Studio 仅确认收到响应。</p>
+        <p>首轮限时 6 秒，其余并发轮次 4 秒。浏览器可以复用连接。Claude 网页和 Anthropic API 只在奇数轮采样，深度检测另加两轮串行复测。选中任意一项时，每轮另测 Cloudflare，深度模式再对 Cloudflare 做 6 次周期复测。其他目标保持原频率，OpenAI API 和 Gemini API 按选择保留周期复测。无法据此确认真实对话、账号、通话或断线保护状态。</p>
+        <p>请求超时率不能代替底层丢包率。同族地址分别比较。DNS 只展示探测服务回执，无法确定单个 AI 域名的解析路径。无结果不能排除泄露。</p>
+      </details>
+    </section>
     </main>
+  <div id="undo-bar" hidden><span role="status" id="undo-message"></span><button type="button" id="restore-ai">撤销</button></div>
   <div id="notice" role="status" hidden></div>
   <dialog id="claude-reminder" aria-labelledby="cooldown-title" aria-describedby="cooldown-details">
     <form method="dialog">
@@ -1011,7 +1148,7 @@ footer{border-top:1px solid var(--border);padding-bottom:max(28px,env(safe-area-
       </div>
     </form>
   </dialog>
-  <footer><a href="#overview">回到顶部 ↑</a><span>轻工具 <i>/</i> 网络测速与诊断</span><a href="https://tools.auspex-ai.cn/privacy/">隐私说明</a></footer>
+  <footer><a href="#top">回到顶部 ↑</a><span>轻工具 <i>/</i> 网络检测</span><a href="https://tools.auspex-ai.cn/privacy/">隐私说明</a></footer>
 <script>
 // Generated by utilities/connection-speed/build.mjs. Edit src/*.js instead.
 'use strict';
@@ -1131,7 +1268,7 @@ let pinnedPair = null;
 /** @type {Domestic|null} */
 let domestic = null;
 let paired = false;
-let privacyMaskOn = false;
+let privacyMaskOn = !!$('privacy-mask').checked;
 /** @type {AiCheckRecord[]} */
 let aiHistory = [];
 /** @type {string[]} */
@@ -1623,7 +1760,7 @@ function evaluateDiagnosis(ctx) {
   };
   const aiLine = ai
     ? [famText('anthropic', 'Claude/Anthropic'), famText('openai', 'ChatGPT/OpenAI'), famText('google', 'Gemini/AI Studio')].join('；')
-    : '尚未运行 AI 诊断，点击上方「一键快速体检」或下方 AI 检测即可核验。';
+    : '本轮只测了网速。可在「测 AI 连接」中单独检测服务';
 
   const qa = [
     {q:'01 本轮表现',a:stabilityCard.status+' · '+stabilityCard.sub+(ai?' · 最长连续异常 '+ai.maxConsecFail+' 次':'')},
@@ -1643,7 +1780,7 @@ function evaluateDiagnosis(ctx) {
   ];
 
   return {
-    summary:[stabilityCard.status,cf?'Cloudflare '+workCard.status:ai?.heartbeatTotal?'周期复测 '+workCard.status:'',privacyCard.status].filter(Boolean).join(' · '),
+    summary:[ai?stabilityCard.status:'空载延迟 '+stabilityCard.status,cf?'Cloudflare '+workCard.status:ai?.heartbeatTotal?'周期复测 '+workCard.status:'',privacyCard.status==='同族样本一致'?'同类 IP 样本一致':privacyCard.status==='证据不足'?'出口样本不足':privacyCard.status==='有待核对'?'出口需核对':privacyCard.status].filter(Boolean).join(' · '),
     confidence,
     cards: [stabilityCard, workCard, voiceCard, privacyCard],
     qa,
@@ -2460,18 +2597,6 @@ function metric(kind, mbps) {
 function setRunning(kind) {
   const running = Boolean(kind);
   activeKind = typeof kind === 'string' ? kind : (kind ? 'speed' : null);
-  if(typeof document.querySelectorAll==='function'){
-    $('quick-follow').hidden=activeKind!=='ai';
-    $('fast-ai').hidden=activeKind==='ai';
-    $('suite-links').hidden=activeKind!=='suite';
-    document.body.classList.toggle('probing',activeKind==='ai');
-    document.body.classList.toggle('testing',running);
-    if(activeKind==='speed'||activeKind==='suite')$('measurement').setAttribute('open','');
-    if(running){
-      $(activeKind==='ai'?'ai-verdict':'speed-verdict').append($('verdict-panel'));
-      $(activeKind==='ai'?'diagnosis-details':'diagnosis-grid').append($('verdict-cards'));
-    }
-  }
   $('start').disabled = running;
   $('start').hidden = activeKind === 'speed';
   $('stop').hidden = activeKind !== 'speed';
@@ -2479,8 +2604,6 @@ function setRunning(kind) {
   $('target').disabled = running;
   $('label').disabled = running;
   $('ai-run').disabled = running;
-  const launch=optEl('fast-ai');
-  if(launch) /** @type {HTMLButtonElement} */(launch).disabled=running;
   $('ai-run').hidden = activeKind === 'ai';
   const aiStop = optEl('ai-stop');
   if (aiStop) aiStop.hidden = activeKind !== 'ai';
@@ -2495,6 +2618,7 @@ function setRunning(kind) {
   if (suiteDeep) suiteDeep.hidden = activeKind === 'suite';
   if (suiteStop) suiteStop.hidden = activeKind !== 'suite';
   if (typeof document.querySelectorAll === 'function') {
+    reflectActivity();
     document.querySelectorAll('#ai-target-picks input').forEach(el => {
       (/** @type {HTMLInputElement} */ (el)).disabled = running;
     });
@@ -2920,8 +3044,8 @@ async function start(saveDirect = false, suiteController = null) {
       active = null;
       const returnFocus = document.activeElement === $('stop');
       setRunning(null);
-      if (returnFocus) (baseFocus ? $('cn-confirm') : $('start')).focus();
-      $('start').textContent = saveDirect ? '开始测速' : '再测一次';
+      if (returnFocus) (baseFocus ? $('cn-confirm') : $('start')).focus({preventScroll:true});
+      if(saveDirect)$('start').textContent='开始测速';
     }
     try { analytics()?.end(outcome); } catch { /* Keep controls available. */ }
   }
@@ -2980,6 +3104,7 @@ function showMode() {
   $('mode-help').textContent = mode.name + ' · 最多 ' + amount + ' MB，另计请求开销。';
   $('cn-save').textContent = '测量并保存国内基准 · ' + cn + ' MB';
   if (!active) {
+    if(typeof document.querySelectorAll==='function' && $('status').textContent!=='等待开始')return;
     $('domestic').hidden = target === 'global';
     $('international').hidden = target === 'cn';
   }
@@ -3468,7 +3593,7 @@ function renderAiCards(targets, concurrent, serial, heartbeat, rounds) {
     const metricName=t.layer==='opaque-web'?'网络可达':'响应符合预期';
     const brief=optEl('brief-'+t.id);
     if(brief){
-      brief.textContent=group.length?(t.layer==='opaque-web'?'可达 ':'验证 ')+count+'/'+group.length:'等待中';
+      brief.textContent=group.length?(t.layer==='opaque-web'?'网络可达 ':'符合预期 ')+count+'/'+group.length:'等待中';
       brief.className='service-state '+pillTone;
     }
     const detail=node('details');
@@ -3613,7 +3738,7 @@ function showCloudflare(rows, planned) {
  * @param {AbortSignal} signal @param {{profile?: 'quick'|'deep', suiteMode?: boolean, acknowledged?: number}} [opts] */
 async function runAiDiagnostics(signal, opts = {}) {
   if(!opts.suiteMode) {latestRecord=null; $('suite-status').hidden=true;}
-  if(opts.suiteMode)startPresentation();
+  if(opts.suiteMode)beginAIPhase();
   lastEgressTableRows=[];
   lastPrivacyResults={ipStack:null,webrtc:null,dns:null};
   latestAiSummary=null;
@@ -3662,7 +3787,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   const prog = $('ai-progress');
   prog.max = Math.max(1, totalSteps);
   prog.value = 0;
-  $('ai-results').hidden = false;
+  $('ai-results').hidden = true;
   renderAiCards(targets, [], [], [], rounds);
   for (const id of ['ai-csv', 'ai-md', 'ai-json']) {
     const b = optEl(id);
@@ -3694,7 +3819,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   let refIp = before.ip || '';
   for (let i = 1; i <= rounds; i++) {
     const limit = i === 1 ? 6000 : 4000;
-    $('ai-status').textContent = '并发检测 · 第 ' + i + '/' + rounds + ' 轮' + (i === 1 ? '（首轮 6s 时限）' : '');
+    $('ai-status').textContent = '正在检测 · 第 ' + i + '/' + rounds + ' 轮';
     signal.throwIfAborted();
     // A different tab may have started a test while the suite measured bandwidth.
     if(i===1 && useReference && opts.acknowledged!==undefined && lastClaudeRequest()>opts.acknowledged &&
@@ -4003,8 +4128,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   catch { $('ai-delta').textContent += ' · 仅本页可见'; }
 
   renderAiHistory();
-  $('latest-ai').hidden=false;
-  $('show-exits').hidden=false;
+
   renderVerdict(bgState.disturbed);
   $('ai-status').textContent = '检测完成 · ' + (verifiedList.length?'符合预期 '+verifiedRateStr:'无可读目标')  + (opaqueList.length ? '（跨域受限可达 ' + opaqueOk + '/' + opaqueList.length + '）' : '');
 }
@@ -4031,11 +4155,11 @@ function refreshClaudeReminder(){
   clearTimeout(reminderTimer);
   const remaining=includesClaude()?cooldownSeconds():0;
   const clock=Math.floor(remaining/60)+':'+String(remaining%60).padStart(2,'0');
-  for(const id of ['suite-cooldown','ai-cooldown']){
+  for(const id of ['ai-cooldown']){
     const el=optEl(id);
     if(!el)continue;
     el.hidden=!remaining || Boolean(active);
-    if(!el.hidden)el.textContent='Claude 检测间隔还剩 '+clock+'，建议稍后再测。普通测速不受影响。';
+    if(!el.hidden)el.textContent='建议 '+clock+' 后再测 Claude。';
   }
   const countdown=optEl('cooldown-clock');
   if(countdown) countdown.textContent=remaining?clock:'已到期';
@@ -4078,16 +4202,14 @@ async function runFullSuite(mode) {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('suite');
-  $('suite-bar').scrollIntoView({block:'nearest'});
-  $('show-exits').hidden=true;
-  $('latest-ai').hidden=true;
+  $('suite-stop').focus({preventScroll:true});
   const suiteStatus = optEl('suite-status');
   const priorTarget=$('target').value;
   $('target').value='both';
   $('ai-results').hidden=true;
   let speedOk=false;
   if (suiteStatus) {
-    suiteStatus.hidden = false;
+    suiteStatus.hidden = true;
     suiteStatus.textContent = mode === 'quick' ? '正在执行一键快速体检（1/2 双线测速与 Bufferbloat）…' : '正在执行完整深度诊断（1/2 全量测速与 Bufferbloat）…';
   }
   const prevSpeedMode = $('mode').value;
@@ -4110,13 +4232,16 @@ async function runFullSuite(mode) {
     await runAiDiagnostics(controller.signal, { profile: mode, suiteMode: true, acknowledged });
     const bg = stopBgWatch();
     renderVerdict(bg.disturbed);
-    if (suiteStatus) suiteStatus.textContent = (mode === 'quick' ? '一键快速体检' : '完整深度诊断') + (speedOk?'已完成 · 综合结论已更新。':'仅完成 AI 探测，带宽未完成。');
+    if (suiteStatus) suiteStatus.textContent = speedOk?'体检已完成':'网速未测完，已保留 AI 结果。';
   } catch {
     stopBgWatch();
     controller.abort();
-    if (suiteStatus) suiteStatus.textContent = '综合诊断已停止或中断。';
+    if (suiteStatus) suiteStatus.textContent = speedOk?'体检已停止，网速结果已保留。':'体检已停止或中断。';
+    $('ai-status').textContent='本轮 AI 检测未完成';
   } finally {
     clearTimeout(watchdog);
+    if(suiteStatus)suiteStatus.hidden=false;
+    const restoreFocus=document.activeElement===$('suite-stop');
     $('target').value=priorTarget;
     $('mode').value = prevSpeedMode;
     if (profileEl) profileEl.value = prevAiProfile;
@@ -4124,6 +4249,8 @@ async function runFullSuite(mode) {
     setRunning(null);
     refreshClaudeReminder();
     showMode();
+    paintContext();
+    if(restoreFocus)$(mode==='quick'?'suite-quick':'suite-deep').focus({preventScroll:true});
     closeAllPeers();
   }
 }
@@ -4139,7 +4266,7 @@ function updateTargetSummary(){
   refreshClaudeReminder();
   $('cadence-note').hidden=!includesClaude();
   const el=optEl('target-summary');
-  if(el) el.textContent='检测目标 · '+selectedTargetIds.size+'/8　'+AI_TARGETS.filter(t=>selectedTargetIds.has(t.id)).map(t=>t.name).join('、');
+  if(el) el.textContent='选择服务 · 已选 '+selectedTargetIds.size+' 项';
 }
 function renderAiTargetPicks() {
   updateTargetSummary();
@@ -4154,7 +4281,7 @@ function renderAiTargetPicks() {
     cb.addEventListener('change', () => {
       if (cb.checked) selectedTargetIds.add(t.id);
       else {
-        if (selectedTargetIds.size <= 1) { cb.checked = true; return; }
+        if (selectedTargetIds.size <= 1) { cb.checked = true; notify('请至少保留一项服务'); return; }
         selectedTargetIds.delete(t.id);
       }
       updateTargetSummary();
@@ -4220,22 +4347,6 @@ optEl('privacy-mask')?.addEventListener('change', () => {
   renderEgressAndPrivacyTables();
 });
 
-optEl('fast-ai')?.addEventListener('click',()=>{
-  if(active)return;
-  const depth=$('ai-profile');
-  const previous=depth.value;
-  depth.value='quick';
-  depth.dispatchEvent(new Event('change'));
-  $('ai-run').click();
-  if($('claude-reminder').hasAttribute('open')){
-    $('claude-reminder').addEventListener('close',()=>{
-      if(/** @type {HTMLDialogElement} */ ($('claude-reminder')).returnValue!=='continue'){
-        depth.value=previous;
-        depth.dispatchEvent(new Event('change'));
-      }
-    },{once:true});
-  }
-});
 $('ai-run').addEventListener('click', async () => {
   if (active) return;
   if(!await confirmClaudeRepeat() || active)return;
@@ -4244,8 +4355,7 @@ $('ai-run').addEventListener('click', async () => {
   refreshClaudeReminder();
   resetBgWatch();
   setRunning('ai');
-  startPresentation();
-  $('ai').scrollIntoView({block:'start'});
+  beginAIPhase();
   optEl('ai-stop')?.focus({ preventScroll: true });
   $('ai-results').hidden = false;
   for (const id of ['ai-route', 'ai-stun', 'ai-detail', 'ai-repeat', 'ai-delta']) $(id).textContent = '';
@@ -4265,7 +4375,7 @@ $('ai-run').addEventListener('click', async () => {
     const focused = document.activeElement === optEl('ai-stop');
     setRunning(null);
     refreshClaudeReminder();
-    $('ai-run').textContent = '再次检测';
+
     if (focused) $('ai-run').focus({ preventScroll: true });
   }
 });
@@ -4283,23 +4393,6 @@ optEl('ai-json')?.addEventListener('click', () => {
   if (!lastAiReportObj) return;
   downloadTextFile('network-diagnosis-' + Date.now() + '.json', buildSanitizedJson(lastAiReportObj), 'application/json;charset=utf-8');
 });
-$('ai-clear').addEventListener('click', () => {
-  if (!window.confirm('清除本机的 AI 检测记录？普通测速历史会保留。')) return;
-  try {
-    localStorage.removeItem(AI_KEY);
-    localStorage.removeItem(AI_KEY + '-salt');
-    aiHistory = [];
-    renderAiHistory();
-    $('ai-delta').textContent = '';
-    $('ai-status').textContent = '已清除检测记录';
-  } catch { $('ai-status').textContent = '未能清除，请检查浏览器存储权限'; }
-});
-
-function revealPrivacy(){
-  if(window.location?.hash==='#privacy-tests') /** @type {HTMLDetailsElement} */ ($('privacy-tests')).open=true;
-}
-window.addEventListener('hashchange',revealPrivacy);
-revealPrivacy();
 window.addEventListener('pagehide', () => {
   clearTimeout(reminderTimer);
   const dialog=/** @type {HTMLDialogElement|null} */ (optEl('claude-reminder'));
@@ -4326,20 +4419,180 @@ render();
 renderAiHistory();
 if (!persistence) $('copy-status').textContent = '本地历史暂不可用，测速后可复制记录保存。';
 
-// The dashboard mirrors existing results. No probes or persistence of its own.
-const showAIOptions=(/** @type {boolean} */ show)=>{
-  $('ai-options').hidden=!show;
-  $('ai-edit').setAttribute('aria-expanded',String(show));
-  $('ai-edit').textContent=show?'收起设置':'检测设置';
-};
-function startPresentation(){
-  $('ai-edit').hidden=false;
-  $('latest-ai').hidden=true;
-  $('show-exits').hidden=true;
-  showAIOptions(false);
+// One task owns the instrument. A change of intent never starts a probe.
+const additionalChecks = [$('ai-ipstack'),$('ai-udp'),$('ai-dns')];
+const screens = {speed:'网络测速',ai:'AI 连接检测',suite:'综合体检'};
+/** @typedef {keyof typeof screens} Task */
+/** @type {Task} */
+let task='speed';
+/** @type {Task|null} */
+let resultTask=null;
+let measuringAI=false;
+let savedScope='',savedServices='',planned='',timer=0;
+/** @type {Map<string, [string,string]>} */
+const briefResults=new Map();
+function selectionKey(){
+  return [...selectedTargetIds].sort().join(',')+'|'+$('ai-profile').value;
 }
-function setupInstruments() {
-  $('ai-edit').addEventListener('click',()=>showAIOptions($('ai-options').hidden));
+/** @param {string} text */
+function notify(text){
+  clearTimeout(timer);
+  $('notice').hidden=false;
+  $('notice').textContent=text;
+  timer=window.setTimeout(()=>{$('notice').hidden=true;},2800);
+}
+function displayRecords(){
+  const n=history.length,m=aiHistory.length;
+  $('record-count').textContent=[n?'测速 '+n+' 次':'',m?'AI '+m+' 次':''].filter(Boolean).join(' · ');
+  $('library').hidden=!n&&!m;
+  $('history').hidden=!n;
+  $('trend-section').hidden=!n&&!m;
+}
+/** @param {boolean} open */
+function preferences(open){
+  $('preferences').hidden=!open;
+  $('tune').setAttribute('aria-expanded',String(open));
+  $('choose').setAttribute('aria-expanded',String(open&&$('ai-custom').hasAttribute('open')));
+  const title=$('tune').querySelector('span');
+  if(title)title.textContent=open?'收起设置':'调整设置';
+}
+function resetAdditionalChecks(){
+  for(const field of additionalChecks)field.checked=false;
+}
+function paintContext(){
+  const deep=$('ai-profile').value==='deep', running=!!activeKind;
+  const hasAI=task!=='speed',speed=task!=='ai';
+  const extra=additionalChecks.filter(x=>x.checked).length;
+  const same=task===resultTask;
+  const aiVisible=hasAI&&same&&measuringAI;
+  const validAI=aiVisible&&!running&&!!latestAiSummary;
+  const chosen=AI_TARGETS.filter(t=>selectedTargetIds.has(t.id));
+  const labels=chosen.map(t=>t.name);
+  const matching=validAI&&selectionKey()===savedServices;
+  $('ai-context').textContent=matching?'本次检测':running?'正在检测':'将检测 '+chosen.length+' 项服务';
+  $('verdict-title').textContent=validAI&&!matching?'上次检测结果':'本轮诊断';
+  $('tune').hidden=running&&$('preferences').hidden;
+  $('choose').hidden=running;
+  $('service').dataset.compact=String(chosen.length>3&&!matching);
+  $('mode-help').hidden=!speed||running;
+  if(task==='suite')$('mode-help').textContent='先测国内和海外网速，再测 '+labels.slice(0,3).join('、')+(labels.length>3?' 等 '+labels.length+' 项服务':'');
+  if(task==='speed'&&!running){
+    const mode=modes[$('mode').value], range=$('target').value;
+    const mb=(range==='global'?0:$('mode').value==='light'?1:4)+(range==='cn'?0:(mode.down+mode.up)/1e6);
+    $('mode-help').textContent=($('target').selectedOptions[0]?.textContent||'')+' · '+mode.name+' · 测试数据 ≤'+mb+' MB';
+  }
+  $('quick-hint').hidden=!hasAI||running;
+  $('quick-hint').textContent=(deep?'深度':'快速')+(task==='suite'?' · 测试数据 ≤'+(deep?60:9)+' MB':' · 只测连接，不检查账号')+(extra?' · 已加选 '+extra+' 项隐私检测':'');
+  $('session').hidden=!same;
+  const aiState=$('ai-state');
+  if(validAI && aiState.parentElement!==$('ai-more'))$('ai-cards').before(aiState);
+  else if(!validAI && aiState.parentElement!==$('session'))$('speed-summary').before(aiState);
+  aiState.hidden=!aiVisible||running;
+  $('ai-results').hidden=!validAI;
+  $('check-route').hidden=!validAI;
+  $('ai-progress').hidden=!(running&&aiVisible);
+  $('check-progress').hidden=!running;
+  $('speed-summary').hidden=!speed||running;
+  $('measurement').hidden=!speed;
+  $('route-view').hidden=!speed||savedScope==='cn'||running;
+  $('suite-quick').hidden=running||deep;
+  $('suite-deep').hidden=running||!deep;
+  $('ai-run').textContent=validAI&&savedServices===selectionKey()?'再测一次':(deep?'开始深度检测':'开始检测');
+  $('start').textContent=task==='speed'&&same?(latestRecord||$('status').textContent==='国内测速完成'?'再测一次':'重新测速'):'开始测速';
+  for(const link of document.querySelectorAll('a[data-task]')){
+    if(running&&link.getAttribute('data-task')!==task)link.setAttribute('aria-disabled','true');
+    else link.removeAttribute('aria-disabled');
+  }
+  if(running){
+    const phase=task==='suite'?(measuringAI?'2/2 · ':'1/2 · '):'';
+    $('check-progress').textContent=phase+($(aiVisible?'ai-status':'status').textContent||'正在连接…');
+  }
+}
+function beginAIPhase(){
+  measuringAI=true;
+  $('ai-total').textContent='';
+  $('ai-status').textContent='正在连接…';
+  paintContext();
+}
+function reflectActivity(){
+  if(activeKind){
+    resultTask=activeKind;
+    briefResults.clear();
+    savedScope=task==='suite'?'both':$('international').hidden?'cn':$('domestic').hidden?'global':'both';
+    savedServices=selectionKey();
+    planned=task==='speed'?'':AI_TARGETS.filter(t=>selectedTargetIds.has(t.id)).map(t=>t.name).join('、');
+    measuringAI=task==='ai';
+    for(const id of ['ai-more','check-route','report-download','route-view','measurement'])$(id).removeAttribute('open');
+    $('verdict-panel').hidden=true;
+    $('ai-status').textContent='';
+    $('ai-total').textContent='';
+    $('ai-results').hidden=true;
+    $('ai-progress').value=0;
+    for(const row of document.querySelectorAll('.service-state')){row.textContent='等待中';row.className='service-state';}
+  }else if(resultTask!=='speed'){
+    resetAdditionalChecks();
+    if(measuringAI&&latestAiSummary){
+      for(const row of document.querySelectorAll('#quick-list .service-state'))briefResults.set(row.id,[row.textContent||'',row.className]);
+    }
+    if(measuringAI&&!latestAiSummary){
+      for(const row of document.querySelectorAll('.service-state')){row.textContent='未完成';row.className='service-state';}
+    }
+    if(measuringAI&&latestAiSummary)$('ai-more').querySelector('summary')?.replaceChildren('各项结果与延迟曲线 · '+planned.split('、').length+' 项');
+  }
+  paintContext();
+}
+function installRecovery(){
+  const bar=$('undo-bar'),button=$('restore-ai');
+  /** @type {{records:AiCheckRecord[],salt:string|null}|null} */
+  let removed=null;
+  let timeout=0;
+  function expire(){
+    removed=null;
+    clearTimeout(timeout);
+    bar.hidden=true;
+  }
+  $('ai-clear').addEventListener('click',()=>{
+    if(active||!aiHistory.length)return;
+    try{
+      const latest=localStorage.getItem(AI_KEY);
+      const salt=localStorage.getItem(AI_KEY+'-salt');
+      if(latest&&JSON.parse(latest)[0]?.isoDate!==aiHistory[0]?.isoDate){
+        loadAiHistory();renderAiHistory();notify('另一页更新了记录，请核对后再清除');return;
+      }
+      localStorage.removeItem(AI_KEY);
+      removed={records:aiHistory,salt};
+      try{localStorage.removeItem(AI_KEY+'-salt')}catch{ /* A stale salt contains no address. */ }
+      aiHistory=[];
+      renderAiHistory();
+      $('ai-delta').textContent='';
+      $('undo-message').textContent='已清除 '+removed.records.length+' 条 AI 记录';
+      bar.hidden=false;
+      button.focus({preventScroll:true});
+      timeout=window.setTimeout(expire,12000);
+    }catch{notify('未能清除，原记录已保留')}
+  });
+  button.addEventListener('click',()=>{
+    if(!removed)return;
+    try{
+      if(active||localStorage.getItem(AI_KEY)!==null){
+        notify('已有新检测，未覆盖新记录');return;
+      }
+      localStorage.setItem(AI_KEY,JSON.stringify(removed.records));
+      aiHistory=removed.records;
+      if(removed.salt)try{localStorage.setItem(AI_KEY+'-salt',removed.salt)}catch{ /* restored summaries remain usable */ }
+      expire();renderAiHistory();displayRecords();
+      $('library').setAttribute('open','');$('ai-log').setAttribute('open','');
+      $('ai-log').querySelector('summary')?.focus({preventScroll:true});
+      notify('已恢复 AI 记录');
+    }catch{notify('恢复失败，请检查本机存储权限')}
+  });
+  // Give more time when the pointer is over the undo control.
+  bar.addEventListener('pointerenter',()=>clearTimeout(timeout));
+  bar.addEventListener('pointerleave',()=>{clearTimeout(timeout);timeout=window.setTimeout(expire,12000)});
+  window.addEventListener('pagehide',expire);
+}
+
+function setupInstruments(){
   const scale=$('scale');
   const stops=[0,5,10,25,50,100,250,500,1000];
   const polar=(/** @type {number} */ fraction, /** @type {number} */ radius)=>{
@@ -4386,32 +4639,35 @@ function setupInstruments() {
   }
   let previous='';
   function paintSpeed(){
-    const running=activeKind==='speed'||(activeKind==='suite' && $('progress-value').textContent!=='100%');
+    const running=activeKind==='speed'||(activeKind==='suite'&&!measuringAI);
     const up=$('up').textContent||'—',down=$('down').textContent||'—';
-    const local=$('international').hidden || (down==='—' && $('ping').textContent==='—' && !$('domestic').hidden);
+    const local=savedScope==='cn'|| (down==='—' && $('ping').textContent==='—' && !$('domestic').hidden);
     const uploading=running && up!=='—' && !local;
     const value=(local?$('cn-down').textContent:uploading?up:down)||'—';
     const statusText=$('status').textContent||'';
-    const idle=statusText==='等待开始';
+    const idle=task!==resultTask||statusText==='等待开始';
     const speed=Math.max(0,parseFloat(value)||0);
     const display=idle?'0.0':value;
     $('dial-caption').textContent=idle?'等待测速':value==='—'?(running?'正在测量':'暂无读数'):local?'国内下载':uploading?'海外上传':'海外下载';
     $('dial-value').classList.toggle('long',display.length>5);
-    if(previous!==display){setDial(speed,display);previous=display}
+    if(previous!==display){setDial(idle?0:speed,display);previous=display}
     $('side-name').textContent=local&&!idle?'直连基准':uploading?'下载':'上传';
     $('side-speed').textContent=idle?'—':local?$('cn-ref').textContent:uploading?down:up;
-    $('side-ping').textContent=$(local?'cn-ping':'ping').textContent;
+    $('side-ping').textContent=idle?'—':$(local?'cn-ping':'ping').textContent;
     const feedback=$('speed-feedback');
     feedback.hidden=idle;
-    feedback.textContent=(statusText==='测速完成，已保存到本机'?'已保存 · 查看测速详情':statusText)+'  ›';
+    const cn=$('cn-down').textContent;
+    const complete=savedScope==='both'&&cn&&cn!=='—'?'国内下载 '+cn+' Mbps · 已保存':'已保存到本机';
+    feedback.textContent=(statusText==='测速完成，已保存到本机'?complete:statusText)+'  ›';
+    feedback.setAttribute('aria-label',feedback.textContent+' 展开或收起测速详情');
     const progress=/** @type {HTMLProgressElement} */ ($('meter-progress'));
     progress.hidden=!running;
     progress.value=parseFloat($('progress-value').textContent||'0')||0;
-    if(running)$('measurement').setAttribute('open','');
+
   }
   const changes=new MutationObserver(paintSpeed);
   for(const id of ['cn-down','cn-ref','cn-ping','ping','up','down','status','international','domestic','start','progress-value'])changes.observe($(id),{childList:true,attributes:true,attributeFilter:['hidden']});
-  $('speed-feedback').addEventListener('click',()=>$('measurement').setAttribute('open',''));
+
   if(location.hash==='#measurement')$('measurement').setAttribute('open','');
   paintSpeed();
 
@@ -4430,110 +4686,126 @@ function setupInstruments() {
       svg.append(svgEl('path',{d:path}));logo.append(svg);
       const name=node('strong',t.name);
       const detail=t.layer==='opaque-web'?'网页可达性':t.layer==='api-gateway'?'匿名鉴权响应':'边缘连接';
-      name.append(node('small',detail+' · 快测 '+(t.family==='anthropic'?3:6)+' 次'));
+      name.append(node('small',detail));
       const read=node('span','待检测','service-state');read.id='brief-'+t.id;
+      const cached=selectionKey()===savedServices&&resultTask===task?briefResults.get(read.id):null;
+      if(cached){read.textContent=cached[0];read.className=cached[1];}
       row.append(logo,name,read);
       return row;
     }));
-    $('quick-hint').textContent=(includesClaude()?'Cloudflare 采样 6 次，Claude 采用低频检测。':'快测共 6 轮，不使用账号凭据。');
-    const extra=['ai-ipstack','ai-udp','ai-dns'].filter(id=>/** @type {HTMLInputElement} */($(id)).checked).length;
-    if(extra)$('quick-hint').prepend('已启用 '+extra+' 项隐私检测。');
-    context();
-    $('suite-desc').textContent='国内外测速、负载延迟和 '+chosen.length+' 个 AI 目标'+(extra?'，含 '+extra+' 项隐私检测':'');
   }
-  const context=()=>{
-    const extra=['ai-ipstack','ai-udp','ai-dns'].filter(id=>/** @type {HTMLInputElement} */($(id)).checked).length;
-    $('ai-context').textContent=selectedTargetIds.size+' 个目标 · '+($('ai-profile').value==='quick'?'快速检测':'深度检测')+(extra?' · '+extra+' 项隐私检测':'');
-  };
-  $('ai-profile').addEventListener('change',context);
-  new MutationObserver(context).observe($('ai-run'),{attributes:true,attributeFilter:['disabled']});
-  services();
-  for(const id of ['ai-target-picks','privacy-tests'])$(id).addEventListener('change',services);
-  $('ai-options').addEventListener('change',()=>{
-    if(!$('ai-results').hidden)$('ai-context').textContent+=' · 下次生效';
-  });
-  // Keep the quick selector and the advanced form on a single source of truth.
-  const menu=$('pick-menu'),trigger=$('choose');
-  const originals=Array.from(document.querySelectorAll('#ai-target-picks input')).map(e=>/** @type {HTMLInputElement} */(e));
-  function reflectSelection(){
-    $('pick-label').textContent='选择目标 · '+selectedTargetIds.size;
-    originals.forEach((source,i)=>{
-      const copy=/** @type {HTMLInputElement} */($('pick-'+i));
-      copy.checked=source.checked;
-      copy.disabled=source.disabled;
-    });
+  function routeTask(hash=location.hash){
+    if(activeKind){
+      const activeHash=task==='speed'?'#overview':'#'+task;
+      if(location.hash!==activeHash)window.history.replaceState(null,'',activeHash);
+      notify('请先停止当前检测，再切换项目');
+      return;
+    }
+    if((hash==='#top'||hash==='#content')&&document.body.dataset.task)return;
+    task=['#ai','#ai-custom','#privacy-tests','#ai-results','#egress-results'].includes(hash)?'ai':hash==='#suite'?'suite':'speed';
+    for(const a of document.querySelectorAll('a[data-task]')){
+      if(a.getAttribute('data-task')===task)a.setAttribute('aria-current','page');
+      else a.removeAttribute('aria-current');
+    }
+    document.body.dataset.task=task;
+    $('task-name').textContent=screens[task];
+    $('speed-meter').hidden=task==='ai';
+    $('service').hidden=task!=='ai';
+    $('ai-options').hidden=task==='speed';
+    $('speed-options').hidden=task!=='speed';
+    $('base-settings').hidden=task!=='speed';
+    $('ai-help').hidden=task==='speed';
+    $('speed-help').hidden=task==='ai';
+    for(const id of Object.keys(screens))$(id+'-actions').hidden=id!==task;
+    if(task==='speed')resetAdditionalChecks();
+    if(task==='ai')services();
+    preferences(['#privacy-tests','#ai-custom','#notes','#cn-base'].includes(hash));
+    if(['#ai-custom','#privacy-tests'].includes(hash))$(hash.slice(1)).setAttribute('open','');
+    if(hash==='#cn-base')$('base-settings').setAttribute('open','');
+    if(hash==='#records')$('library').setAttribute('open','');
+    if(hash==='#measurement')$('measurement').setAttribute('open','');
+    if(hash==='#route')$('route-view').setAttribute('open','');
+    refreshClaudeReminder();
+    paintContext();paintSpeed();
+    if(hash&&hash!=='#overview'&&hash!=='#ai'&&hash!=='#suite')document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'});
   }
-  const hidePicker=(restore=false)=>{
-    menu.hidden=true;trigger.setAttribute('aria-expanded','false');
-    if(restore)trigger.focus({preventScroll:true});
-  };
-  let timer=0;
-  const notify=(/** @type {string} */ text)=>{
-    clearTimeout(timer);
-    $('notice').hidden=false;$('notice').textContent=text;
-    timer=window.setTimeout(()=>{$('notice').hidden=true;},2600);
-  };
-  originals.forEach((source,i)=>{
-    const label=node('label'),copy=node('input');
-    copy.type='checkbox';copy.id='pick-'+i;
-    label.append(copy,node('span',AI_TARGETS[i].name));$('pick-items').append(label);
-    copy.addEventListener('change',()=>{
-      const attempted=copy.checked; source.checked=attempted;source.dispatchEvent(new Event('change',{bubbles:true}));
-      if(attempted!==source.checked)notify('请至少保留一个检测目标');
-      reflectSelection();
-    });
+  window.addEventListener('hashchange',()=>routeTask());
+  /** In embedded previews the address belongs to the parent document.
+   * @param {string} hash */
+  function navigateTask(hash){
+    if(location.protocol!=='about:'&&location.hash!==hash)window.history.pushState(null,'',hash);
+    routeTask(hash);
+  }
+  // Scrolling within a task should not create a new mode in browser history.
+  for(const a of document.querySelectorAll('a[href="#top"],a[href="#content"]'))a.addEventListener('click',e=>{
+    if(e instanceof MouseEvent && (e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
+    e.preventDefault();
+    const destination=a.getAttribute('href')==='#top'?$('top'):$('content');
+    destination.setAttribute('tabindex','-1');
+    destination.focus({preventScroll:true});
+    destination.scrollIntoView({block:'start'});
   });
-  reflectSelection();
-  $('ai-target-picks').addEventListener('change',()=>reflectSelection());
-  new MutationObserver(()=>{reflectSelection();if(active)hidePicker()}).observe($('ai-run'),{attributes:true,attributeFilter:['disabled']});
-  trigger.addEventListener('click',()=>{
-    if(!menu.hidden){hidePicker(true);return}
-    reflectSelection();menu.hidden=false;trigger.setAttribute('aria-expanded','true');
-    const box=trigger.getBoundingClientRect();
-    menu.classList.toggle('above',box.bottom+menu.offsetHeight+12>innerHeight && box.top>innerHeight-box.bottom);
-    $('pick-0').focus({preventScroll:true});
-    const area=menu.getBoundingClientRect();
-    if(area.bottom>innerHeight||area.top<0)menu.scrollIntoView({block:'nearest'});
+  for(const a of document.querySelectorAll('a[data-task]'))a.addEventListener('click',e=>{
+    if(e instanceof MouseEvent && (e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
+    e.preventDefault();
+    if(activeKind&&a.getAttribute('data-task')!==task){notify('请先停止当前检测，再切换项目');return}
+    const href=a.getAttribute('href');
+    if(!activeKind&&href&&a.getAttribute('data-task')!==task)navigateTask(href);
+    window.scrollTo(0,0);
   });
-  const inside=(/** @type {Event} */ event)=>event.composedPath().some(el=>el===menu||el===trigger);
-  document.addEventListener('pointerdown',event=>{if(!menu.hidden&&!inside(event))hidePicker()});
-  document.addEventListener('focusin',event=>{if(!menu.hidden&&!inside(event))hidePicker()});
-  document.addEventListener('keydown',event=>{if(!menu.hidden&&event.key==='Escape'){event.preventDefault();hidePicker(true)}});
-  $('pick-done').addEventListener('click',()=>hidePicker(true));
-  menu.querySelector('a')?.addEventListener('click',()=>{hidePicker();showAIOptions(true);$('ai-custom').setAttribute('open','')});
+  const closeOptions=()=>{
+    preferences(false);paintContext();
+    const focusId=activeKind?(activeKind==='speed'?'stop':activeKind+'-stop'):'tune';
+    $(focusId).focus({preventScroll:true});
+    $('overview').scrollIntoView({block:'nearest'});
+  };
+  $('tune').addEventListener('click',()=>{
+    preferences($('preferences').hidden);
+    if(activeKind&&$('preferences').hidden)$(activeKind==='speed'?'stop':activeKind+'-stop').focus({preventScroll:true});
+    paintContext();
+  });
+  $('pref-done').addEventListener('click',closeOptions);
+  $('ai-custom').addEventListener('toggle',()=>{
+    $('choose').setAttribute('aria-expanded',String(!$('preferences').hidden&&$('ai-custom').hasAttribute('open')));
+  });
+  $('choose').addEventListener('click',()=>{
+    if(!$('preferences').hidden&&$('ai-custom').hasAttribute('open')){closeOptions();return}
+    preferences(true);$('ai-custom').setAttribute('open','');
+    $('target-summary').focus({preventScroll:true});$('ai-custom').scrollIntoView({block:'nearest'});
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!$('preferences').hidden&&!$('claude-reminder').hasAttribute('open'))closeOptions();
+  });
+  $('speed-feedback').addEventListener('click',e=>{
+    e.preventDefault();
+    const details=/** @type {HTMLDetailsElement} */ ($('measurement'));
+    details.open=!details.open;
+    if(details.open)details.scrollIntoView({block:'start'});
+  });
+  $('base-link').addEventListener('click',e=>{
+    e.preventDefault();if(active)return;
+    navigateTask('#cn-base');
+  });
   $('node-preset-add').addEventListener('click',()=>{
-    const value=$('label').value.trim();
-    if(!value)notify('先填写线路备注');
-    else if(nodePresets.includes(value))notify('本页已添加「'+value+'」');
+    if(!$('label').value.trim())notify('先填写线路备注');
+    else if(nodePresets.includes($('label').value.trim()))notify('已加入常用备注');
   });
   $('forget-label').addEventListener('click',()=>notify('已从常用备注移除'));
   new MutationObserver(()=>{const msg=$('copy-status').textContent;if(msg)notify(msg)}).observe($('copy-status'),{childList:true});
-  const links=Array.from(document.querySelectorAll('a[data-nav]'));
-  function syncNav(){
-    const position=(/** @type {string} */ id)=>$(id).getBoundingClientRect().top;
-    const edge=Math.min(innerHeight*.3,190);
-    const tail=scrollY+innerHeight>=document.documentElement.scrollHeight-2;
-    const current=tail || position('records')<=edge?'records':
-      position('route')<=edge || (!$('ai-options').hidden && $('privacy-tests').hasAttribute('open') && position('privacy-tests')<=edge && position('ai-status')>0)?'privacy-tests':
-      position('ai')<=edge?'ai':'overview';
-    for(const a of links){
-      if(a.getAttribute('data-nav')===current) a.setAttribute('aria-current','location');
-      else a.removeAttribute('aria-current');
-    }
+  new MutationObserver(displayRecords).observe($('ai-history'),{childList:true});
+  new MutationObserver(displayRecords).observe($('history'),{childList:true});
+  const stages=new MutationObserver(()=>{paintContext();paintSpeed()});
+  for(const id of ['status','ai-status'])stages.observe($(id),{childList:true});
+  for(const id of ['mode','target','ai-profile','privacy-tests','ai-target-picks']){
+    $(id).addEventListener('change',()=>{
+      if(['ai-profile','ai-target-picks'].includes(id))services();
+      paintContext();paintSpeed();
+    });
   }
-  let pending=false;
-  function refresh(){if(!pending){ pending=true;requestAnimationFrame(()=>{pending=false;syncNav()}); }}
-  window.addEventListener('scroll',refresh,{passive:true});
-  window.addEventListener('resize',()=>{refresh();if(!menu.hidden)hidePicker(true)});
-  document.querySelector('[data-nav="privacy-tests"]')?.addEventListener('click',()=>{showAIOptions(true);$('privacy-tests').setAttribute('open','')});
-  window.addEventListener('hashchange',()=>{
-    if(location.hash==='#privacy-tests'||location.hash==='#ai-custom'){
-      showAIOptions(true);
-      const dest=$(location.hash.slice(1));dest.setAttribute('open','');dest.scrollIntoView();
-    }
+  window.addEventListener('pageshow',e=>{
+    if(e.persisted){resetAdditionalChecks();$('privacy-mask').checked=true;$('privacy-mask').dispatchEvent(new Event('change'));paintContext()}
   });
-  if(location.hash==='#ai-custom')$('ai-custom').setAttribute('open','');
-  syncNav();
+  resetAdditionalChecks();displayRecords();routeTask();installRecovery();
 
   const chart=$('ai-chart');
   const move=(/** @type {number} */ step)=>showRound(roundIndex+step);

@@ -7,13 +7,13 @@
   <title>Instagram 照片下载 · 轻工具</title>
   <meta name="description" content="批量读取公开 Instagram 帖子，挑选照片并按原帖顺序打包下载。">
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/assets/instagram.css?v=7">
+  <link rel="stylesheet" href="/assets/instagram.css?v=13">
 </head>
 <body>
   <a class="skip" href="#links">跳至帖子输入</a>
   <nav class="site-nav" aria-label="网站导航">
     <a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a>
-    <a class="back" href="/#tools">返回工具目录</a>
+    <a class="back" href="/#tools">工具目录</a>
   </nav>
   <div class="ruler" aria-hidden="true"></div>
   <main>
@@ -24,7 +24,7 @@
     <div class="workspace">
       <section class="input-panel" aria-labelledby="input-title">
         <h2 id="input-title"><label for="links">帖子链接</label></h2>
-        <p id="input-help" class="help">每行一个链接，每次最多 10 个帖子。重复链接会自动合并。</p>
+        <p id="input-help" class="help">可粘贴带文字的链接，最多 10 个帖子，自动去重。</p>
         <form id="link-form">
           <textarea id="links" rows="3" maxlength="10000" placeholder="https://www.instagram.com/p/…" aria-describedby="input-help" required spellcheck="false" autocapitalize="none"></textarea>
           <div class="actions">
@@ -32,7 +32,7 @@
             <button class="secondary" id="cancel" type="button" hidden>停止读取</button>
           </div>
         </form>
-        <p id="status" role="status" aria-live="polite">正在加载工具。如果按钮持续不可用，请检查浏览器是否允许脚本并刷新。</p>
+        <p id="status" role="status" aria-live="polite">正在加载…</p>
         <button id="retry" class="secondary" type="button" hidden>继续未完成的帖子</button>
       </section>
       <section class="result-panel" aria-labelledby="results-title">
@@ -63,7 +63,7 @@
       <p>私密、已删除或要求登录的帖子无法读取。遇到平台限流时，可先保存已取回的照片，再继续未完成的帖子。</p>
     </details>
   </main>
-  <footer><span>轻工具 <i>/</i> Instagram 照片下载</span><a href="/privacy/">匿名统计说明</a></footer>
-  <script type="module" src="/assets/instagram.js?v=15"></script>
+  <footer><span>轻工具 <i>/</i> Instagram 照片下载</span><a href="/privacy/">隐私说明</a></footer>
+  <script type="module" src="/assets/instagram.js?v=16"></script>
 </body>
 </html>

@@ -130,7 +130,7 @@ test('AI 检测与三项隐私增强默认关闭，活动锁覆盖全量控件�
     await new Promise(resolve => setTimeout(resolve, 300));
     await route.abort().catch(() => {});
   });
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
   expect(count).toBe(0);
   await expect(page.locator('#ai-ipstack')).not.toBeChecked();
   await expect(page.locator('#ai-udp')).not.toBeChecked();
@@ -182,8 +182,10 @@ test('8 大 AI 服务分层诊断、超时、跨协议差异、多源/DNS/WebRTC
   const router = mockNetworkRoutes(page, { timeoutAnthropicOnce: true });
   await router.attach();
 
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
+  await page.click('#tune');
   await page.fill('#label', 'private-note');
+  if(await page.locator('#preferences').isHidden())await page.click('#tune');
   await page.locator('#ai-custom summary').click();
   for(const item of await page.locator('#ai-target-picks input').all())await item.check();
   await page.selectOption('#ai-profile', 'quick');
@@ -205,7 +207,13 @@ test('8 大 AI 服务分层诊断、超时、跨协议差异、多源/DNS/WebRTC
   await expect(page.locator('#ai-privacy-grid')).toContainText('未观测到 IPv6 连通');
   await expect(page.locator('#ai-privacy-grid')).toContainText('明文局域网私有 IP');
   await expect(page.locator('#ai-privacy-grid')).toContainText('DNS 地区与海外出口不同');
+  await page.click('#ai-more summary');
   await expect(page.locator('#ai-chart svg')).toBeVisible();
+  await page.focus('#ai-chart');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#round-info strong')).toHaveText(/第 2 轮/);
+  await page.click('#check-route summary');
+  for(const id of ['#ai-ipstack','#ai-dns','#ai-udp'])await expect(page.locator(id)).not.toBeChecked();
   await expect(page.locator('#verdict-panel')).toBeVisible();
   await expect(page.locator('#verdict-answers')).toContainText('07 是否换节点');
 
@@ -214,11 +222,13 @@ test('8 大 AI 服务分层诊断、超时、跨协议差异、多源/DNS/WebRTC
   expect(router.calls.every(c => !c.headers.cookie && !c.headers.authorization && !c.headers.referer)).toBe(true);
 
   // Privacy mask toggle hides IP on screen
-  await page.check('#privacy-mask');
+  await expect(page.locator('#privacy-mask')).toBeChecked();
   await expect(page.locator('#ai-egress-body')).toContainText('192.•••.•••.24');
   await expect(page.locator('#ai-egress-body')).not.toContainText('192.0.2.24');
   await page.uncheck('#privacy-mask');
 
+  await expect(page.locator('#ai-egress-body')).toContainText('192.0.2.24');
+  await page.click('#report-download summary');
   // Verify sanitized CSV, Markdown, and JSON exports omit raw IP, LAN IP, DNS IP, and private note
   for (const [btnId, ext] of [['#ai-csv', 'csv'], ['#ai-md', 'md'], ['#ai-json', 'json']]) {
     const dl = page.waitForEvent('download');
@@ -237,16 +247,20 @@ test('8 大 AI 服务分层诊断、超时、跨协议差异、多源/DNS/WebRTC
   expect(saved).toContain('private-note');
   expect(saved).not.toContain('192.0.2.');
   await page.reload();
+  await page.click('#library > summary');
   await page.click('#ai-log summary');
   await expect(page.locator('#ai-history')).toContainText('96.7%');
 
   // Clear AI history
-  page.once('dialog', d => d.accept());
+
   await page.click('#ai-clear');
   await expect(page.locator('#ai-log')).toBeHidden();
+  await page.click('#restore-ai');
+  await expect(page.locator('#ai-history')).toContainText('96.7%');
 
   // Standalone offline HTML verification
   await page.goto(pathToFileURL(path.resolve('utilities/connection-speed/index.html')).href + '#ai');
+  if(await page.locator('#preferences').isHidden())await page.click('#tune');
   await page.locator('#ai-custom summary').click();
   for(const item of await page.locator('#ai-target-picks input').all())await item.check();
   await page.selectOption('#ai-profile', 'quick');
@@ -268,7 +282,9 @@ test('一键快速体检串联双线测速、Bufferbloat、默认三项目标与
   const router = mockNetworkRoutes(page);
   await router.attach();
 
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
+  await page.click('[data-task=suite]');
+  await page.click('#tune');
   // Use node preset chip
   await page.fill('#label','芬兰家宽');
   await page.click('#node-preset-add');
@@ -278,9 +294,12 @@ test('一键快速体检串联双线测速、Bufferbloat、默认三项目标与
 
   await page.click('#suite-quick');
   await expect(page.locator('#suite-status')).toContainText('已完成', { timeout: 25000 });
+  await page.click('#measurement > summary');
   await expect(page.locator('#cf-advanced')).toBeVisible();
   await expect(page.locator('#cf-bloat')).toHaveText(/^(?:[A-F]\+? · \+\d+ ms（.+）|— · 样本不足)$/);
   await expect(page.locator('#verdict-panel')).toBeVisible();
+  await page.click('#library > summary');
+  await page.click('#trend-section > summary');
   await expect(page.locator('#trend-panel')).toBeVisible();
   await expect(page.locator('#node-compare-body')).toContainText('芬兰家宽');
 
@@ -305,7 +324,8 @@ test('异常场景：地区受限、验证页拦截与测试中出口漂移均�
   const router = mockNetworkRoutes(page, { openaiGeoBlock: true, claudeChallenge: true, driftEnd: true });
   await router.attach();
 
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
+  if(await page.locator('#preferences').isHidden())await page.click('#tune');
   await page.locator('#ai-custom summary').click();
   for(const item of await page.locator('#ai-target-picks input').all())await item.check();
   await page.selectOption('#ai-profile', 'quick');
@@ -321,8 +341,9 @@ test('异常场景：地区受限、验证页拦截与测试中出口漂移均�
 
 test('同线路同条件历史、报告与页面一致，旧响应率不迁移成通过率',async({page})=>{
   const router=mockNetworkRoutes(page);await router.attach();
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
   await expect(page.locator('#ai-target-picks input:checked')).toHaveCount(3);
+  await page.click('#tune');
   await page.fill('#label','Line A');
   const result=await page.evaluate(async key=>{
     sleep=async()=>{};
@@ -340,7 +361,7 @@ test('同线路同条件历史、报告与页面一致，旧响应率不迁移�
     await run();
     return {legacy,html:document.querySelector('#verdict-answers').children[1].lastChild.textContent,
       md:buildSanitizedMarkdown(lastAiReportObj),json:JSON.parse(buildSanitizedJson(lastAiReportObj)),
-      trend:document.querySelector('#service-trend').innerText};
+      trend:document.querySelector('#service-trend').textContent};
   },historyKey);
   expect(result.legacy).toBe('—');
   expect(result.html).toContain('较昨日');
@@ -353,7 +374,7 @@ test('同线路同条件历史、报告与页面一致，旧响应率不迁移�
 
 test('网关 403 不记作超时，双栈错位不判一致，独立 AI 测试不复用旧测速',async({page})=>{
   await page.route('https://**/*',r=>r.abort());
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
   const res=await page.evaluate(async()=>{
     selectedTargetIds=new Set(['claude-web','gemini-api']);
     sleep=async()=>{};
@@ -384,7 +405,7 @@ test('网关 403 不记作超时，双栈错位不判一致，独立 AI 测试�
 async function reducedTest(page){
   const router=mockNetworkRoutes(page);
   await router.attach();
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
   await page.evaluate(()=>{sleep=async signal=>signal.throwIfAborted();});
   return router.calls;
 }
@@ -392,7 +413,7 @@ const countHost=(calls,host)=>calls.filter(x=>x.host===host).length;
 
 test('快测每个 Anthropic 目标 3 次，独立 Cloudflare 数据，重复检测可取消和确认',async({page})=>{
   const calls=await reducedTest(page);
-  await page.click('#fast-ai');
+  await page.click('#ai-run');
   await expect(page.locator('#ai-status')).toContainText('检测完成');
   expect(countHost(calls,'claude.ai')).toBe(3);
   expect(countHost(calls,'api.anthropic.com')).toBe(3);
@@ -408,7 +429,21 @@ test('快测每个 Anthropic 目标 3 次，独立 Cloudflare 数据，重复检
   expect(snapshot.md).toContain('Cloudflare 稳定性');
   expect(snapshot.progress).toBe(1);
   const old=calls.length;
-  for(const id of ['#suite-quick','#suite-deep','#fast-ai','#ai-run']){
+  await page.click('a[data-task=speed]');
+  await page.click('a[data-task=ai]');
+  await expect(page.locator('#brief-claude-web')).toContainText('3/3');
+  await page.click('#choose');
+  await page.locator('#ai-target-picks [value=gemini-web]').uncheck();
+  await expect(page.locator('#verdict-title')).toContainText('上次检测');
+  await expect(page.locator('#brief-claude-web')).toContainText('待检测');
+  await page.locator('#ai-target-picks [value=gemini-web]').check();
+  await page.click('#pref-done');
+  await expect(page.locator('#brief-claude-web')).toContainText('3/3');
+  expect(calls.length).toBe(old);
+  for(const id of ['#suite-quick','#suite-deep','#ai-run']){
+    await page.click(id==='#ai-run'?'[data-task=ai]':'[data-task=suite]');
+    if(id==='#suite-deep'){await page.click('#tune');await page.selectOption('#ai-profile','deep');}
+    if(id==='#ai-run'){await page.click('#tune');await page.selectOption('#ai-profile','quick');}
     await page.click(id);
     await expect(page.locator('#claude-reminder')).toBeVisible();
     await page.getByText('稍后再测',{exact:true}).click();
@@ -424,6 +459,7 @@ test('快测每个 Anthropic 目标 3 次，独立 Cloudflare 数据，重复检
 });
 test('深度检测每个 Anthropic 目标 6+2 次，周期采样移至 Cloudflare，其余目标次数不变',async({page})=>{
   const calls=await reducedTest(page);
+  await page.click('#tune');
   await page.click('#ai-custom summary');
   for(const cb of await page.locator('#ai-target-picks input').all())await cb.check();
   await page.selectOption('#ai-profile','deep');
@@ -450,25 +486,29 @@ test('同源跨页和刷新保留提醒，普通测速与非 Claude 检测不受
   const other=await context.newPage();
   const second=await reducedTest(other);
   const calls=await reducedTest(page);
+  await page.click('[data-task=suite]');
   await page.click('#suite-quick');
   await expect(page.locator('#suite-status')).toContainText('已完成',{timeout:15000});
   expect(countHost(calls,'claude.ai')).toBe(3);
-  await expect(other.locator('#suite-cooldown')).toBeVisible();
+  await expect(other.locator('#ai-cooldown')).toBeVisible();
   await other.reload();
-  await expect(other.locator('#suite-cooldown')).toBeVisible();
+  await expect(other.locator('#ai-cooldown')).toBeVisible();
+  await other.click('[data-task=suite]');await other.click('#tune');await other.selectOption('#ai-profile','deep');
   await other.click('#suite-deep');
   await expect(other.locator('dialog')).toBeVisible();
   await other.keyboard.press('Escape');
   expect(second).toHaveLength(0);
-  await other.selectOption('#mode','light');
+  await other.click('[data-task=speed]');await other.click('#tune');await other.selectOption('#mode','light');
   await other.click('#start');
   await expect(other.locator('#status')).toContainText('测速完成');
+  await other.click('[data-task=ai]');await other.click('#tune');await other.selectOption('#ai-profile','quick');
   await other.click('#ai-custom summary');
   for(const id of ['claude-web','anthropic-api'])await other.uncheck('input[value="'+id+'"]');
   await other.evaluate(()=>{sleep=async signal=>signal.throwIfAborted();});
   await other.click('#ai-run');
   await expect(other.locator('#ai-status')).toContainText('检测完成');
   expect(countHost(second,'claude.ai')+countHost(second,'api.anthropic.com')).toBe(0);
+  await page.click('[data-task=ai]');
   const before=calls.length;
   await page.evaluate(()=>{const t=lastClaudeRequest();Date.now=()=>t+299999;refreshClaudeReminder();});
   await expect(page.locator('#ai-cooldown')).toContainText('0:01');
@@ -481,13 +521,13 @@ test('同源跨页和刷新保留提醒，普通测速与非 Claude 检测不受
 });
 test('主动中止后已发出的请求仍触发提醒，其他目标照常使用',async({page})=>{
   const router=mockNetworkRoutes(page);await router.attach();
-  await page.goto('/network/');
+  await page.goto('/network/#ai');
   await page.click('#ai-run');
   await expect.poll(()=>countHost(router.calls,'claude.ai')).toBeGreaterThan(0);
   await page.click('#ai-stop');
   await expect(page.locator('#ai-cooldown')).toBeVisible();
   const total=router.calls.length;
-  await page.click('#fast-ai');
+  await page.click('#ai-run');
   await expect(page.locator('#claude-reminder')).toBeVisible();
   await page.keyboard.press('Escape');
   expect(router.calls.length).toBe(total);

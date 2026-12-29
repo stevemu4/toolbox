@@ -14,13 +14,13 @@ test('320 px displays the platform names, placeholder, action and all tools', as
   await page.goto('/');
   const field = page.getByLabel('公众号或 Instagram 链接');
   await expect(field).toBeVisible();
-  await expect(field).toHaveAttribute('placeholder','粘贴一条链接');
+  await expect(field).toHaveAttribute('placeholder','粘贴链接，可多条');
   expect(await field.evaluate(input => {
     const ctx = document.createElement('canvas').getContext('2d');
     ctx.font = getComputedStyle(input).font;
     return ctx.measureText(input.placeholder).width <= input.clientWidth;
   })).toBe(true);
-  await expect(page.getByRole('button', {name:'打开'})).toBeInViewport();
+  await expect(page.getByRole('button', {name:'继续'})).toBeInViewport();
   await expect(page.locator('.tool-card')).toHaveCount(3);
   for (const card of await page.locator('.tool-card').all()) {
     await expect(card).toBeInViewport();

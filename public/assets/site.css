@@ -284,3 +284,9 @@ th:first-child, td:first-child { text-align: left; }
   .reading p { margin-left: 32px; }
   .reading .page-head p { margin-left: 0; }
 }
+
+#open-link{flex:none}
+@media(max-width:420px){
+ .input-group #open-link{padding-inline:13px;font-size:.875rem}
+ .input-group svg{width:18px}
+}

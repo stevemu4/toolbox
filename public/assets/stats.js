@@ -77,7 +77,9 @@
     $('dashboard').hidden = false;
   }
   function controls(loading) {
-    $('refresh').disabled = loading;
+    $('refresh').textContent=loading?'停止刷新':'刷新';
+    $('export-note').textContent='';
+    login.textContent=loading?'正在读取…':'查看数据';
     $('export').disabled = loading || !report;
     login.disabled = loading;
   }
@@ -151,6 +153,7 @@
     link.href = href;
     link.download = `轻工具-每日统计-${report.daily[0].date}-${report.daily.at(-1).date}.csv`;
     link.click();
+    $('export-note').textContent='已发起 CSV 下载，请在浏览器中确认保存。';
     setTimeout(() => URL.revokeObjectURL(href), 10000);
   }
   $('login-form').addEventListener('submit', event => {
@@ -163,7 +166,14 @@
     }
     load();
   });
-  $('refresh').addEventListener('click', load);
+  $('refresh').addEventListener('click', () => {
+    if(!request)return load();
+    request.abort();
+    request=undefined;
+    controls(false);
+    if(report)$('days').value=String(report.days);
+    status('已停止刷新。仍显示上次结果'+(report?.partial?'，部分数据缺失。':'。'),!!report?.partial);
+  });
   $('days').addEventListener('change', load);
   $('logout').addEventListener('click', () => logout());
   $('export').addEventListener('click', download);

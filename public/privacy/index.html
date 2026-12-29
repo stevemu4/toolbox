@@ -3,27 +3,36 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#f2efe8">
   <title>隐私与匿名统计 · 轻工具</title><link rel="icon" href="/favicon.svg">
-  <link rel="stylesheet" href="/assets/site.css?v=5"><link rel="stylesheet" href="/assets/stats.css?v=4">
+  <link rel="stylesheet" href="/assets/site.css?v=7"><link rel="stylesheet" href="/assets/stats.css?v=6">
 </head>
 <body>
 <a class="skip" href="#privacy-content">跳至正文</a>
 <nav class="nav" aria-label="网站导航"><a class="brand" href="/"><img src="/favicon.svg" width="30" height="30" alt="">轻工具 <span>Toolbox</span></a><a href="/#tools">工具目录</a></nav><div class="ruler" aria-hidden="true"></div>
 <main class="reading" id="privacy-content">
-  <header class="page-head"><h1>隐私与匿名统计</h1><p>匿名统计记录页面访问和工具使用结果。下文说明处理文章、照片和测速记录时，各项数据会保存在哪里。</p></header>
-  <h2 data-n="01">输入的链接会去哪？</h2>
-  <p>选择「保存到本机」后，批次工作台会在此浏览器记录名称、规范化链接、图片路径与尺寸、勾选情况和导出时间、数量。不会保存照片文件或图片签名参数。可在工作台中逐批移除。公众号归档工具中的草稿和扩展历史单独管理，共用设备请注意清理。</p>
+  <header class="page-head"><h1>隐私与匿名统计</h1></header>
+  <ul class="short-notes">
+    <li><b>网络检测</b>　测速服务能看到出口 IP。普通测速记录含 IP，默认遮住显示。额外的 IP、语音和 DNS 检查需当次勾选。</li>
+    <li><b>照片与文章</b>　粘贴时在本机识别。点「读取照片」后，帖子链接才交给解析服务。文章由电脑上的 Chrome 扩展打开。</li>
+    <li><b>使用统计</b>　记录浏览和操作结果，不收集链接、IP 或测速数值。事件明细不会自动清理，可关闭后续统计。</li>
+  </ul>
+  <details id="policy-01"><summary>输入的链接会去哪？</summary>
+  <p>选择「保存到本机」后，「我的批次」会在此浏览器记录名称、规范化链接、图片路径与尺寸、勾选情况和导出时间、数量。不会保存照片文件或图片签名参数。可在「我的批次」中逐批移除。公众号归档工具中的草稿和扩展历史单独管理，共用设备请注意清理。</p>
   <p>首页在浏览器中识别链接。公众号扩展在本机 Chrome 中打开微信原文、提取正文和截图，生成的 ZIP 暂存在扩展中，下载成功后清理。打开原文和图片时，浏览器会向微信及其资源服务发出请求。</p>
   <p>点击「读取照片」后，主站通过腾讯云 EdgeOne 将帖子链接转交给 Cloudflare Workers。它会访问 Instagram 公开帖子和图片服务器，提供图片预览和下载。Cloudflare 的缓存最多保留 50 份解析结果，包括帖子短码、作者名和照片地址。每份结果最多可用 1 小时，到期后停止提供图片，旧记录由后续读取覆盖。</p>
-  <h2 data-n="02">哪些数据参与统计？</h2>
+  </details>
+  <details id="policy-02"><summary>哪些数据参与统计？</summary>
   <p>主站记录页面浏览和测速开始、完成、失败及取消。照片工具记录解析与下载准备的开始和结果，以及找到或准备好的照片数量。“已生成下载”表示触发了浏览器保存，最终文件由浏览器管理。</p>
   <p>主站各工具共用一个浏览器随机标识，每 30 天轮换。统计服务接收标识后保存其哈希、日期、页面类别、事件编号和必要的照片数量。迁移前的照片下载站使用独立标识，历史访客数可能重复。EdgeOne 将统计请求转交给腾讯云 CloudBase。匿名数据保存在上海区的工具站专用数据表中，管理者凭密码查看。迁移前的历史数据在 EdgeOne 留有备份。</p>
   <p>后台最多查询最近 30 天。浏览器标识轮换和查询期限不会自动删除服务端记录。目前应用不会自动清理事件明细、每日额度记录和管理端查看密码验证失败的时间记录，实际保留时间还取决于托管平台配置。</p>
-  <h2 data-n="03">哪些数据由你掌握？</h2>
+  </details>
+  <details id="policy-03"><summary>测速、AI 检测和本地记录会用到哪些数据？</summary>
   <p>点击测速后，浏览器按选择直接访问国内镜像 cdn.npmmirror.com 和国际测速服务 speed.cloudflare.com。服务方能看到相应请求的出口 IP。国内测试仅分段读取公开文件，不运行文件内容。国际测速会发送随机生成的数据。直连基准由你确认后保存在本机。</p>
-  <p>启动 AI 快测、连接检测或综合体检时，浏览器按你的勾选直接请求已选 AI 服务公开端点（Claude、Anthropic API、ChatGPT、OpenAI API、OpenAI 登录域、Gemini、Gemini API、Google AI Studio）及 speed.cloudflare.com，全程不携带账号凭据或 API Key。以下三项增强隐私探测默认关闭，仅在你主动勾选后执行：多源 IPv4/IPv6 校验（1.1.1.1、icanhazip.com、ident.me）、WebRTC/STUN UDP 出口探测（Google 与 Cloudflare STUN）以及 DNS/EDNS 解析路径探测（edns.ip-api.com，可能复用缓存，可能暴露解析器与运营商子网）。勾选 Claude 网页或 Anthropic API 时，Cloudflare 额外承担稳定性采样。5 分钟重复检测提醒只在本机记录上次发起请求的时间，不会自动重测。所选 AI 目标、用户保存的线路备注、最近 30 次 AI 诊断摘要、时间与线路备注保存在本机，不保存原始 IP、内网 IP 或 DNS IP，也不随统计上传。可单独清除记录。</p>
-  <p>普通测速记录另存于当前浏览器，含起止 IP、直连基准及备注。完整备份含这些数据，遮罩只影响页面显示。公众号草稿、正文和截图不随统计上传。统计服务不保存 Instagram 帖子链接、作者账号、照片地址或照片，也不保存 IP、VPN 节点、测速数值、页面查询参数或来源网址。托管平台提供网络服务时产生的基础设施日志另计。</p>
-  <h2 data-n="04">如何停用统计？</h2>
+  <p>在「测 AI 连接」或「一起测」中开始检测时，浏览器按你的勾选直接请求已选 AI 服务公开端点（Claude、Anthropic API、ChatGPT、OpenAI API、OpenAI 登录域、Gemini、Gemini API、Google AI Studio）及 speed.cloudflare.com，全程不携带账号凭据或 API Key。以下三项增强隐私探测默认关闭，仅在当次勾选后执行。多源 IPv4/IPv6 校验（1.1.1.1、icanhazip.com、ident.me）、WebRTC/STUN UDP 出口探测（Google 与 Cloudflare STUN）以及 DNS/EDNS 解析路径探测（edns.ip-api.com，可能复用缓存，可能暴露解析器与运营商子网）。勾选 Claude 网页或 Anthropic API 时，Cloudflare 额外承担稳定性采样。5 分钟重复检测提醒只在本机记录上次发起请求的时间，不会自动重测。所选 AI 目标、用户保存的线路备注、最近 30 次 AI 诊断摘要、时间与线路备注保存在本机，不保存原始 IP、内网 IP 或 DNS IP，也不随统计上传。可单独清除记录。</p>
+  <p>普通测速记录另存于当前浏览器，含起止 IP、直连基准及备注。完整备份含这些数据，遮罩只影响页面显示。公众号草稿、正文和截图不随统计上传。站点的统计服务不保存 Instagram 帖子链接、作者账号、照片地址或照片，也不保存 IP、VPN 节点、测速数值、页面查询参数或来源网址。托管平台提供网络服务时产生的基础设施日志另计。</p>
+  </details>
+  <details id="policy-04"><summary>如何停用统计？</summary>
   <p>开启浏览器的「请勿跟踪」（DNT）或全球隐私控制（GPC），或禁用本地存储，网站会跳过统计。清除某个网站的浏览器数据会移除该站点的随机标识和本地记录，例如测速历史或链接草稿。公众号扩展的暂存文件由扩展单独管理。</p>
+  </details>
 </main>
 <footer><span class="footer-brand"><img src="/favicon.svg" width="20" height="20" alt="">轻工具</span><div><a href="/#tools">返回工具目录</a></div></footer>
 </body></html>

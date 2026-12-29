@@ -481,7 +481,7 @@ function renderAiCards(targets, concurrent, serial, heartbeat, rounds) {
     const metricName=t.layer==='opaque-web'?'网络可达':'响应符合预期';
     const brief=optEl('brief-'+t.id);
     if(brief){
-      brief.textContent=group.length?(t.layer==='opaque-web'?'可达 ':'验证 ')+count+'/'+group.length:'等待中';
+      brief.textContent=group.length?(t.layer==='opaque-web'?'网络可达 ':'符合预期 ')+count+'/'+group.length:'等待中';
       brief.className='service-state '+pillTone;
     }
     const detail=node('details');
@@ -626,7 +626,7 @@ function showCloudflare(rows, planned) {
  * @param {AbortSignal} signal @param {{profile?: 'quick'|'deep', suiteMode?: boolean, acknowledged?: number}} [opts] */
 async function runAiDiagnostics(signal, opts = {}) {
   if(!opts.suiteMode) {latestRecord=null; $('suite-status').hidden=true;}
-  if(opts.suiteMode)startPresentation();
+  if(opts.suiteMode)beginAIPhase();
   lastEgressTableRows=[];
   lastPrivacyResults={ipStack:null,webrtc:null,dns:null};
   latestAiSummary=null;
@@ -675,7 +675,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   const prog = $('ai-progress');
   prog.max = Math.max(1, totalSteps);
   prog.value = 0;
-  $('ai-results').hidden = false;
+  $('ai-results').hidden = true;
   renderAiCards(targets, [], [], [], rounds);
   for (const id of ['ai-csv', 'ai-md', 'ai-json']) {
     const b = optEl(id);
@@ -707,7 +707,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   let refIp = before.ip || '';
   for (let i = 1; i <= rounds; i++) {
     const limit = i === 1 ? 6000 : 4000;
-    $('ai-status').textContent = '并发检测 · 第 ' + i + '/' + rounds + ' 轮' + (i === 1 ? '（首轮 6s 时限）' : '');
+    $('ai-status').textContent = '正在检测 · 第 ' + i + '/' + rounds + ' 轮';
     signal.throwIfAborted();
     // A different tab may have started a test while the suite measured bandwidth.
     if(i===1 && useReference && opts.acknowledged!==undefined && lastClaudeRequest()>opts.acknowledged &&
@@ -1016,8 +1016,7 @@ async function runAiDiagnostics(signal, opts = {}) {
   catch { $('ai-delta').textContent += ' · 仅本页可见'; }
 
   renderAiHistory();
-  $('latest-ai').hidden=false;
-  $('show-exits').hidden=false;
+
   renderVerdict(bgState.disturbed);
   $('ai-status').textContent = '检测完成 · ' + (verifiedList.length?'符合预期 '+verifiedRateStr:'无可读目标')  + (opaqueList.length ? '（跨域受限可达 ' + opaqueOk + '/' + opaqueList.length + '）' : '');
 }

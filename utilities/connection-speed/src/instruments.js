@@ -1,17 +1,177 @@
-// The dashboard mirrors existing results. No probes or persistence of its own.
-const showAIOptions=(/** @type {boolean} */ show)=>{
-  $('ai-options').hidden=!show;
-  $('ai-edit').setAttribute('aria-expanded',String(show));
-  $('ai-edit').textContent=show?'收起设置':'检测设置';
-};
-function startPresentation(){
-  $('ai-edit').hidden=false;
-  $('latest-ai').hidden=true;
-  $('show-exits').hidden=true;
-  showAIOptions(false);
+// One task owns the instrument. A change of intent never starts a probe.
+const additionalChecks = [$('ai-ipstack'),$('ai-udp'),$('ai-dns')];
+const screens = {speed:'网络测速',ai:'AI 连接检测',suite:'综合体检'};
+/** @typedef {keyof typeof screens} Task */
+/** @type {Task} */
+let task='speed';
+/** @type {Task|null} */
+let resultTask=null;
+let measuringAI=false;
+let savedScope='',savedServices='',planned='',timer=0;
+/** @type {Map<string, [string,string]>} */
+const briefResults=new Map();
+function selectionKey(){
+  return [...selectedTargetIds].sort().join(',')+'|'+$('ai-profile').value;
 }
-function setupInstruments() {
-  $('ai-edit').addEventListener('click',()=>showAIOptions($('ai-options').hidden));
+/** @param {string} text */
+function notify(text){
+  clearTimeout(timer);
+  $('notice').hidden=false;
+  $('notice').textContent=text;
+  timer=window.setTimeout(()=>{$('notice').hidden=true;},2800);
+}
+function displayRecords(){
+  const n=history.length,m=aiHistory.length;
+  $('record-count').textContent=[n?'测速 '+n+' 次':'',m?'AI '+m+' 次':''].filter(Boolean).join(' · ');
+  $('library').hidden=!n&&!m;
+  $('history').hidden=!n;
+  $('trend-section').hidden=!n&&!m;
+}
+/** @param {boolean} open */
+function preferences(open){
+  $('preferences').hidden=!open;
+  $('tune').setAttribute('aria-expanded',String(open));
+  $('choose').setAttribute('aria-expanded',String(open&&$('ai-custom').hasAttribute('open')));
+  const title=$('tune').querySelector('span');
+  if(title)title.textContent=open?'收起设置':'调整设置';
+}
+function resetAdditionalChecks(){
+  for(const field of additionalChecks)field.checked=false;
+}
+function paintContext(){
+  const deep=$('ai-profile').value==='deep', running=!!activeKind;
+  const hasAI=task!=='speed',speed=task!=='ai';
+  const extra=additionalChecks.filter(x=>x.checked).length;
+  const same=task===resultTask;
+  const aiVisible=hasAI&&same&&measuringAI;
+  const validAI=aiVisible&&!running&&!!latestAiSummary;
+  const chosen=AI_TARGETS.filter(t=>selectedTargetIds.has(t.id));
+  const labels=chosen.map(t=>t.name);
+  const matching=validAI&&selectionKey()===savedServices;
+  $('ai-context').textContent=matching?'本次检测':running?'正在检测':'将检测 '+chosen.length+' 项服务';
+  $('verdict-title').textContent=validAI&&!matching?'上次检测结果':'本轮诊断';
+  $('tune').hidden=running&&$('preferences').hidden;
+  $('choose').hidden=running;
+  $('service').dataset.compact=String(chosen.length>3&&!matching);
+  $('mode-help').hidden=!speed||running;
+  if(task==='suite')$('mode-help').textContent='先测国内和海外网速，再测 '+labels.slice(0,3).join('、')+(labels.length>3?' 等 '+labels.length+' 项服务':'');
+  if(task==='speed'&&!running){
+    const mode=modes[$('mode').value], range=$('target').value;
+    const mb=(range==='global'?0:$('mode').value==='light'?1:4)+(range==='cn'?0:(mode.down+mode.up)/1e6);
+    $('mode-help').textContent=($('target').selectedOptions[0]?.textContent||'')+' · '+mode.name+' · 测试数据 ≤'+mb+' MB';
+  }
+  $('quick-hint').hidden=!hasAI||running;
+  $('quick-hint').textContent=(deep?'深度':'快速')+(task==='suite'?' · 测试数据 ≤'+(deep?60:9)+' MB':' · 只测连接，不检查账号')+(extra?' · 已加选 '+extra+' 项隐私检测':'');
+  $('session').hidden=!same;
+  const aiState=$('ai-state');
+  if(validAI && aiState.parentElement!==$('ai-more'))$('ai-cards').before(aiState);
+  else if(!validAI && aiState.parentElement!==$('session'))$('speed-summary').before(aiState);
+  aiState.hidden=!aiVisible||running;
+  $('ai-results').hidden=!validAI;
+  $('check-route').hidden=!validAI;
+  $('ai-progress').hidden=!(running&&aiVisible);
+  $('check-progress').hidden=!running;
+  $('speed-summary').hidden=!speed||running;
+  $('measurement').hidden=!speed;
+  $('route-view').hidden=!speed||savedScope==='cn'||running;
+  $('suite-quick').hidden=running||deep;
+  $('suite-deep').hidden=running||!deep;
+  $('ai-run').textContent=validAI&&savedServices===selectionKey()?'再测一次':(deep?'开始深度检测':'开始检测');
+  $('start').textContent=task==='speed'&&same?(latestRecord||$('status').textContent==='国内测速完成'?'再测一次':'重新测速'):'开始测速';
+  for(const link of document.querySelectorAll('a[data-task]')){
+    if(running&&link.getAttribute('data-task')!==task)link.setAttribute('aria-disabled','true');
+    else link.removeAttribute('aria-disabled');
+  }
+  if(running){
+    const phase=task==='suite'?(measuringAI?'2/2 · ':'1/2 · '):'';
+    $('check-progress').textContent=phase+($(aiVisible?'ai-status':'status').textContent||'正在连接…');
+  }
+}
+function beginAIPhase(){
+  measuringAI=true;
+  $('ai-total').textContent='';
+  $('ai-status').textContent='正在连接…';
+  paintContext();
+}
+function reflectActivity(){
+  if(activeKind){
+    resultTask=activeKind;
+    briefResults.clear();
+    savedScope=task==='suite'?'both':$('international').hidden?'cn':$('domestic').hidden?'global':'both';
+    savedServices=selectionKey();
+    planned=task==='speed'?'':AI_TARGETS.filter(t=>selectedTargetIds.has(t.id)).map(t=>t.name).join('、');
+    measuringAI=task==='ai';
+    for(const id of ['ai-more','check-route','report-download','route-view','measurement'])$(id).removeAttribute('open');
+    $('verdict-panel').hidden=true;
+    $('ai-status').textContent='';
+    $('ai-total').textContent='';
+    $('ai-results').hidden=true;
+    $('ai-progress').value=0;
+    for(const row of document.querySelectorAll('.service-state')){row.textContent='等待中';row.className='service-state';}
+  }else if(resultTask!=='speed'){
+    resetAdditionalChecks();
+    if(measuringAI&&latestAiSummary){
+      for(const row of document.querySelectorAll('#quick-list .service-state'))briefResults.set(row.id,[row.textContent||'',row.className]);
+    }
+    if(measuringAI&&!latestAiSummary){
+      for(const row of document.querySelectorAll('.service-state')){row.textContent='未完成';row.className='service-state';}
+    }
+    if(measuringAI&&latestAiSummary)$('ai-more').querySelector('summary')?.replaceChildren('各项结果与延迟曲线 · '+planned.split('、').length+' 项');
+  }
+  paintContext();
+}
+function installRecovery(){
+  const bar=$('undo-bar'),button=$('restore-ai');
+  /** @type {{records:AiCheckRecord[],salt:string|null}|null} */
+  let removed=null;
+  let timeout=0;
+  function expire(){
+    removed=null;
+    clearTimeout(timeout);
+    bar.hidden=true;
+  }
+  $('ai-clear').addEventListener('click',()=>{
+    if(active||!aiHistory.length)return;
+    try{
+      const latest=localStorage.getItem(AI_KEY);
+      const salt=localStorage.getItem(AI_KEY+'-salt');
+      if(latest&&JSON.parse(latest)[0]?.isoDate!==aiHistory[0]?.isoDate){
+        loadAiHistory();renderAiHistory();notify('另一页更新了记录，请核对后再清除');return;
+      }
+      localStorage.removeItem(AI_KEY);
+      removed={records:aiHistory,salt};
+      try{localStorage.removeItem(AI_KEY+'-salt')}catch{ /* A stale salt contains no address. */ }
+      aiHistory=[];
+      renderAiHistory();
+      $('ai-delta').textContent='';
+      $('undo-message').textContent='已清除 '+removed.records.length+' 条 AI 记录';
+      bar.hidden=false;
+      button.focus({preventScroll:true});
+      timeout=window.setTimeout(expire,12000);
+    }catch{notify('未能清除，原记录已保留')}
+  });
+  button.addEventListener('click',()=>{
+    if(!removed)return;
+    try{
+      if(active||localStorage.getItem(AI_KEY)!==null){
+        notify('已有新检测，未覆盖新记录');return;
+      }
+      localStorage.setItem(AI_KEY,JSON.stringify(removed.records));
+      aiHistory=removed.records;
+      if(removed.salt)try{localStorage.setItem(AI_KEY+'-salt',removed.salt)}catch{ /* restored summaries remain usable */ }
+      expire();renderAiHistory();displayRecords();
+      $('library').setAttribute('open','');$('ai-log').setAttribute('open','');
+      $('ai-log').querySelector('summary')?.focus({preventScroll:true});
+      notify('已恢复 AI 记录');
+    }catch{notify('恢复失败，请检查本机存储权限')}
+  });
+  // Give more time when the pointer is over the undo control.
+  bar.addEventListener('pointerenter',()=>clearTimeout(timeout));
+  bar.addEventListener('pointerleave',()=>{clearTimeout(timeout);timeout=window.setTimeout(expire,12000)});
+  window.addEventListener('pagehide',expire);
+}
+
+function setupInstruments(){
   const scale=$('scale');
   const stops=[0,5,10,25,50,100,250,500,1000];
   const polar=(/** @type {number} */ fraction, /** @type {number} */ radius)=>{
@@ -58,32 +218,35 @@ function setupInstruments() {
   }
   let previous='';
   function paintSpeed(){
-    const running=activeKind==='speed'||(activeKind==='suite' && $('progress-value').textContent!=='100%');
+    const running=activeKind==='speed'||(activeKind==='suite'&&!measuringAI);
     const up=$('up').textContent||'—',down=$('down').textContent||'—';
-    const local=$('international').hidden || (down==='—' && $('ping').textContent==='—' && !$('domestic').hidden);
+    const local=savedScope==='cn'|| (down==='—' && $('ping').textContent==='—' && !$('domestic').hidden);
     const uploading=running && up!=='—' && !local;
     const value=(local?$('cn-down').textContent:uploading?up:down)||'—';
     const statusText=$('status').textContent||'';
-    const idle=statusText==='等待开始';
+    const idle=task!==resultTask||statusText==='等待开始';
     const speed=Math.max(0,parseFloat(value)||0);
     const display=idle?'0.0':value;
     $('dial-caption').textContent=idle?'等待测速':value==='—'?(running?'正在测量':'暂无读数'):local?'国内下载':uploading?'海外上传':'海外下载';
     $('dial-value').classList.toggle('long',display.length>5);
-    if(previous!==display){setDial(speed,display);previous=display}
+    if(previous!==display){setDial(idle?0:speed,display);previous=display}
     $('side-name').textContent=local&&!idle?'直连基准':uploading?'下载':'上传';
     $('side-speed').textContent=idle?'—':local?$('cn-ref').textContent:uploading?down:up;
-    $('side-ping').textContent=$(local?'cn-ping':'ping').textContent;
+    $('side-ping').textContent=idle?'—':$(local?'cn-ping':'ping').textContent;
     const feedback=$('speed-feedback');
     feedback.hidden=idle;
-    feedback.textContent=(statusText==='测速完成，已保存到本机'?'已保存 · 查看测速详情':statusText)+'  ›';
+    const cn=$('cn-down').textContent;
+    const complete=savedScope==='both'&&cn&&cn!=='—'?'国内下载 '+cn+' Mbps · 已保存':'已保存到本机';
+    feedback.textContent=(statusText==='测速完成，已保存到本机'?complete:statusText)+'  ›';
+    feedback.setAttribute('aria-label',feedback.textContent+' 展开或收起测速详情');
     const progress=/** @type {HTMLProgressElement} */ ($('meter-progress'));
     progress.hidden=!running;
     progress.value=parseFloat($('progress-value').textContent||'0')||0;
-    if(running)$('measurement').setAttribute('open','');
+
   }
   const changes=new MutationObserver(paintSpeed);
   for(const id of ['cn-down','cn-ref','cn-ping','ping','up','down','status','international','domestic','start','progress-value'])changes.observe($(id),{childList:true,attributes:true,attributeFilter:['hidden']});
-  $('speed-feedback').addEventListener('click',()=>$('measurement').setAttribute('open',''));
+
   if(location.hash==='#measurement')$('measurement').setAttribute('open','');
   paintSpeed();
 
@@ -102,110 +265,126 @@ function setupInstruments() {
       svg.append(svgEl('path',{d:path}));logo.append(svg);
       const name=node('strong',t.name);
       const detail=t.layer==='opaque-web'?'网页可达性':t.layer==='api-gateway'?'匿名鉴权响应':'边缘连接';
-      name.append(node('small',detail+' · 快测 '+(t.family==='anthropic'?3:6)+' 次'));
+      name.append(node('small',detail));
       const read=node('span','待检测','service-state');read.id='brief-'+t.id;
+      const cached=selectionKey()===savedServices&&resultTask===task?briefResults.get(read.id):null;
+      if(cached){read.textContent=cached[0];read.className=cached[1];}
       row.append(logo,name,read);
       return row;
     }));
-    $('quick-hint').textContent=(includesClaude()?'Cloudflare 采样 6 次，Claude 采用低频检测。':'快测共 6 轮，不使用账号凭据。');
-    const extra=['ai-ipstack','ai-udp','ai-dns'].filter(id=>/** @type {HTMLInputElement} */($(id)).checked).length;
-    if(extra)$('quick-hint').prepend('已启用 '+extra+' 项隐私检测。');
-    context();
-    $('suite-desc').textContent='国内外测速、负载延迟和 '+chosen.length+' 个 AI 目标'+(extra?'，含 '+extra+' 项隐私检测':'');
   }
-  const context=()=>{
-    const extra=['ai-ipstack','ai-udp','ai-dns'].filter(id=>/** @type {HTMLInputElement} */($(id)).checked).length;
-    $('ai-context').textContent=selectedTargetIds.size+' 个目标 · '+($('ai-profile').value==='quick'?'快速检测':'深度检测')+(extra?' · '+extra+' 项隐私检测':'');
-  };
-  $('ai-profile').addEventListener('change',context);
-  new MutationObserver(context).observe($('ai-run'),{attributes:true,attributeFilter:['disabled']});
-  services();
-  for(const id of ['ai-target-picks','privacy-tests'])$(id).addEventListener('change',services);
-  $('ai-options').addEventListener('change',()=>{
-    if(!$('ai-results').hidden)$('ai-context').textContent+=' · 下次生效';
-  });
-  // Keep the quick selector and the advanced form on a single source of truth.
-  const menu=$('pick-menu'),trigger=$('choose');
-  const originals=Array.from(document.querySelectorAll('#ai-target-picks input')).map(e=>/** @type {HTMLInputElement} */(e));
-  function reflectSelection(){
-    $('pick-label').textContent='选择目标 · '+selectedTargetIds.size;
-    originals.forEach((source,i)=>{
-      const copy=/** @type {HTMLInputElement} */($('pick-'+i));
-      copy.checked=source.checked;
-      copy.disabled=source.disabled;
-    });
+  function routeTask(hash=location.hash){
+    if(activeKind){
+      const activeHash=task==='speed'?'#overview':'#'+task;
+      if(location.hash!==activeHash)window.history.replaceState(null,'',activeHash);
+      notify('请先停止当前检测，再切换项目');
+      return;
+    }
+    if((hash==='#top'||hash==='#content')&&document.body.dataset.task)return;
+    task=['#ai','#ai-custom','#privacy-tests','#ai-results','#egress-results'].includes(hash)?'ai':hash==='#suite'?'suite':'speed';
+    for(const a of document.querySelectorAll('a[data-task]')){
+      if(a.getAttribute('data-task')===task)a.setAttribute('aria-current','page');
+      else a.removeAttribute('aria-current');
+    }
+    document.body.dataset.task=task;
+    $('task-name').textContent=screens[task];
+    $('speed-meter').hidden=task==='ai';
+    $('service').hidden=task!=='ai';
+    $('ai-options').hidden=task==='speed';
+    $('speed-options').hidden=task!=='speed';
+    $('base-settings').hidden=task!=='speed';
+    $('ai-help').hidden=task==='speed';
+    $('speed-help').hidden=task==='ai';
+    for(const id of Object.keys(screens))$(id+'-actions').hidden=id!==task;
+    if(task==='speed')resetAdditionalChecks();
+    if(task==='ai')services();
+    preferences(['#privacy-tests','#ai-custom','#notes','#cn-base'].includes(hash));
+    if(['#ai-custom','#privacy-tests'].includes(hash))$(hash.slice(1)).setAttribute('open','');
+    if(hash==='#cn-base')$('base-settings').setAttribute('open','');
+    if(hash==='#records')$('library').setAttribute('open','');
+    if(hash==='#measurement')$('measurement').setAttribute('open','');
+    if(hash==='#route')$('route-view').setAttribute('open','');
+    refreshClaudeReminder();
+    paintContext();paintSpeed();
+    if(hash&&hash!=='#overview'&&hash!=='#ai'&&hash!=='#suite')document.getElementById(hash.slice(1))?.scrollIntoView({block:'start'});
   }
-  const hidePicker=(restore=false)=>{
-    menu.hidden=true;trigger.setAttribute('aria-expanded','false');
-    if(restore)trigger.focus({preventScroll:true});
-  };
-  let timer=0;
-  const notify=(/** @type {string} */ text)=>{
-    clearTimeout(timer);
-    $('notice').hidden=false;$('notice').textContent=text;
-    timer=window.setTimeout(()=>{$('notice').hidden=true;},2600);
-  };
-  originals.forEach((source,i)=>{
-    const label=node('label'),copy=node('input');
-    copy.type='checkbox';copy.id='pick-'+i;
-    label.append(copy,node('span',AI_TARGETS[i].name));$('pick-items').append(label);
-    copy.addEventListener('change',()=>{
-      const attempted=copy.checked; source.checked=attempted;source.dispatchEvent(new Event('change',{bubbles:true}));
-      if(attempted!==source.checked)notify('请至少保留一个检测目标');
-      reflectSelection();
-    });
+  window.addEventListener('hashchange',()=>routeTask());
+  /** In embedded previews the address belongs to the parent document.
+   * @param {string} hash */
+  function navigateTask(hash){
+    if(location.protocol!=='about:'&&location.hash!==hash)window.history.pushState(null,'',hash);
+    routeTask(hash);
+  }
+  // Scrolling within a task should not create a new mode in browser history.
+  for(const a of document.querySelectorAll('a[href="#top"],a[href="#content"]'))a.addEventListener('click',e=>{
+    if(e instanceof MouseEvent && (e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
+    e.preventDefault();
+    const destination=a.getAttribute('href')==='#top'?$('top'):$('content');
+    destination.setAttribute('tabindex','-1');
+    destination.focus({preventScroll:true});
+    destination.scrollIntoView({block:'start'});
   });
-  reflectSelection();
-  $('ai-target-picks').addEventListener('change',()=>reflectSelection());
-  new MutationObserver(()=>{reflectSelection();if(active)hidePicker()}).observe($('ai-run'),{attributes:true,attributeFilter:['disabled']});
-  trigger.addEventListener('click',()=>{
-    if(!menu.hidden){hidePicker(true);return}
-    reflectSelection();menu.hidden=false;trigger.setAttribute('aria-expanded','true');
-    const box=trigger.getBoundingClientRect();
-    menu.classList.toggle('above',box.bottom+menu.offsetHeight+12>innerHeight && box.top>innerHeight-box.bottom);
-    $('pick-0').focus({preventScroll:true});
-    const area=menu.getBoundingClientRect();
-    if(area.bottom>innerHeight||area.top<0)menu.scrollIntoView({block:'nearest'});
+  for(const a of document.querySelectorAll('a[data-task]'))a.addEventListener('click',e=>{
+    if(e instanceof MouseEvent && (e.ctrlKey||e.metaKey||e.shiftKey||e.altKey))return;
+    e.preventDefault();
+    if(activeKind&&a.getAttribute('data-task')!==task){notify('请先停止当前检测，再切换项目');return}
+    const href=a.getAttribute('href');
+    if(!activeKind&&href&&a.getAttribute('data-task')!==task)navigateTask(href);
+    window.scrollTo(0,0);
   });
-  const inside=(/** @type {Event} */ event)=>event.composedPath().some(el=>el===menu||el===trigger);
-  document.addEventListener('pointerdown',event=>{if(!menu.hidden&&!inside(event))hidePicker()});
-  document.addEventListener('focusin',event=>{if(!menu.hidden&&!inside(event))hidePicker()});
-  document.addEventListener('keydown',event=>{if(!menu.hidden&&event.key==='Escape'){event.preventDefault();hidePicker(true)}});
-  $('pick-done').addEventListener('click',()=>hidePicker(true));
-  menu.querySelector('a')?.addEventListener('click',()=>{hidePicker();showAIOptions(true);$('ai-custom').setAttribute('open','')});
+  const closeOptions=()=>{
+    preferences(false);paintContext();
+    const focusId=activeKind?(activeKind==='speed'?'stop':activeKind+'-stop'):'tune';
+    $(focusId).focus({preventScroll:true});
+    $('overview').scrollIntoView({block:'nearest'});
+  };
+  $('tune').addEventListener('click',()=>{
+    preferences($('preferences').hidden);
+    if(activeKind&&$('preferences').hidden)$(activeKind==='speed'?'stop':activeKind+'-stop').focus({preventScroll:true});
+    paintContext();
+  });
+  $('pref-done').addEventListener('click',closeOptions);
+  $('ai-custom').addEventListener('toggle',()=>{
+    $('choose').setAttribute('aria-expanded',String(!$('preferences').hidden&&$('ai-custom').hasAttribute('open')));
+  });
+  $('choose').addEventListener('click',()=>{
+    if(!$('preferences').hidden&&$('ai-custom').hasAttribute('open')){closeOptions();return}
+    preferences(true);$('ai-custom').setAttribute('open','');
+    $('target-summary').focus({preventScroll:true});$('ai-custom').scrollIntoView({block:'nearest'});
+  });
+  document.addEventListener('keydown',e=>{
+    if(e.key==='Escape'&&!$('preferences').hidden&&!$('claude-reminder').hasAttribute('open'))closeOptions();
+  });
+  $('speed-feedback').addEventListener('click',e=>{
+    e.preventDefault();
+    const details=/** @type {HTMLDetailsElement} */ ($('measurement'));
+    details.open=!details.open;
+    if(details.open)details.scrollIntoView({block:'start'});
+  });
+  $('base-link').addEventListener('click',e=>{
+    e.preventDefault();if(active)return;
+    navigateTask('#cn-base');
+  });
   $('node-preset-add').addEventListener('click',()=>{
-    const value=$('label').value.trim();
-    if(!value)notify('先填写线路备注');
-    else if(nodePresets.includes(value))notify('本页已添加「'+value+'」');
+    if(!$('label').value.trim())notify('先填写线路备注');
+    else if(nodePresets.includes($('label').value.trim()))notify('已加入常用备注');
   });
   $('forget-label').addEventListener('click',()=>notify('已从常用备注移除'));
   new MutationObserver(()=>{const msg=$('copy-status').textContent;if(msg)notify(msg)}).observe($('copy-status'),{childList:true});
-  const links=Array.from(document.querySelectorAll('a[data-nav]'));
-  function syncNav(){
-    const position=(/** @type {string} */ id)=>$(id).getBoundingClientRect().top;
-    const edge=Math.min(innerHeight*.3,190);
-    const tail=scrollY+innerHeight>=document.documentElement.scrollHeight-2;
-    const current=tail || position('records')<=edge?'records':
-      position('route')<=edge || (!$('ai-options').hidden && $('privacy-tests').hasAttribute('open') && position('privacy-tests')<=edge && position('ai-status')>0)?'privacy-tests':
-      position('ai')<=edge?'ai':'overview';
-    for(const a of links){
-      if(a.getAttribute('data-nav')===current) a.setAttribute('aria-current','location');
-      else a.removeAttribute('aria-current');
-    }
+  new MutationObserver(displayRecords).observe($('ai-history'),{childList:true});
+  new MutationObserver(displayRecords).observe($('history'),{childList:true});
+  const stages=new MutationObserver(()=>{paintContext();paintSpeed()});
+  for(const id of ['status','ai-status'])stages.observe($(id),{childList:true});
+  for(const id of ['mode','target','ai-profile','privacy-tests','ai-target-picks']){
+    $(id).addEventListener('change',()=>{
+      if(['ai-profile','ai-target-picks'].includes(id))services();
+      paintContext();paintSpeed();
+    });
   }
-  let pending=false;
-  function refresh(){if(!pending){ pending=true;requestAnimationFrame(()=>{pending=false;syncNav()}); }}
-  window.addEventListener('scroll',refresh,{passive:true});
-  window.addEventListener('resize',()=>{refresh();if(!menu.hidden)hidePicker(true)});
-  document.querySelector('[data-nav="privacy-tests"]')?.addEventListener('click',()=>{showAIOptions(true);$('privacy-tests').setAttribute('open','')});
-  window.addEventListener('hashchange',()=>{
-    if(location.hash==='#privacy-tests'||location.hash==='#ai-custom'){
-      showAIOptions(true);
-      const dest=$(location.hash.slice(1));dest.setAttribute('open','');dest.scrollIntoView();
-    }
+  window.addEventListener('pageshow',e=>{
+    if(e.persisted){resetAdditionalChecks();$('privacy-mask').checked=true;$('privacy-mask').dispatchEvent(new Event('change'));paintContext()}
   });
-  if(location.hash==='#ai-custom')$('ai-custom').setAttribute('open','');
-  syncNav();
+  resetAdditionalChecks();displayRecords();routeTask();installRecovery();
 
   const chart=$('ai-chart');
   const move=(/** @type {number} */ step)=>showRound(roundIndex+step);

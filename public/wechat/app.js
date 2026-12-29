@@ -76,10 +76,27 @@ function updateControls() {
   byId('connection').textContent = connected ? '扩展 ' + version + ' 已连接' :
     connection === 'checking' ? '正在检测扩展…' : '扩展未连接';
   byId('connection').dataset.state = connection;
-  byId('install').hidden = connected && !legacy;
-  byId('connection-help').textContent = connectionError || '在运行采集的电脑上安装一次，即可从这里开始存档。';
+  const phone=/Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.platform==='MacIntel' && navigator.maxTouchPoints>1);
+  const transfer=phone&&!connected&&!batches.length;
+  byId('connection').hidden=transfer;
+  byId('install').querySelector('a').hidden=transfer;
+  byId('install').classList.toggle('transfer',transfer);
+  byId('copy-links').className=transfer?'primary':'text';
+  byId('setup').querySelector('summary').textContent=transfer?'如何在电脑上存档？':'扩展安装与使用说明';
+  byId('workspace').dataset.empty=String(!batches.length&&!batch);
+  byId('install').hidden = connection==='checking' || (connected && !legacy);
+  byId('install-title').textContent=legacy?'扩展需要更新':phone?'在手机上整理，去电脑存档':'存档需要电脑上的 Chrome 扩展';
+  byId('create-title').textContent=connected&&!legacy?'新建存档':'整理文章链接';
+  byId('copy-links').hidden=!draft.links.length;
+  byId('archive-settings').hidden=!connected||legacy||(!draft.links.length&&!batch);
+  byId('start').hidden=!connected||legacy||!draft.links.length||!!activeId;
+  byId('start-help').hidden=!connected||legacy||!draft.links.length;
+  byId('downloads').hidden=!connected;
+  byId('start').textContent=busy?'正在处理…':'开始存档';
+  byId('reconnect').textContent=refreshing?'正在检测…':'重新检测连接';
+  byId('connection-help').textContent = phone&&!legacy?'粘贴后复制有效链接，发到装有扩展的电脑。草稿只保存在当前浏览器。':connectionError || '安装扩展后回到这里，点击重新检测。';
   byId('reconnect').disabled = !!refreshing || busy;
-  byId('count').textContent = '已识别 ' + draft.links.length + ' 篇';
+  byId('count').textContent = draft.links.length?'已识别 ' + draft.links.length + ' 篇':'';
   byId('input-help').textContent = draft.error || (draft.links.length > 1 ?
     '每批 ZIP 须小于 4 GiB。长图较多时建议分批，或在设置中关闭额外分段图。' :
     '支持混合文字，自动识别并去重。');
@@ -384,6 +401,8 @@ function updateDraft(force = false) {
     byId('draft-conflict').hidden = true;
   }
   byId('input-notice').textContent = '';
+  byId('copy-fallback').hidden=true;
+  byId('copy-fallback').value='';
   if (draft.links.includes(handoff)) handoff = '';
   updateControls();
 }
@@ -404,12 +423,20 @@ byId('append-handoff').onclick = () => {
   draftInput.focus();
 };
 byId('copy-links').onclick = async () => {
+  const current=draft;
+  const text=current.links.join('\n');
+  if(!text)return;
   try {
-    await navigator.clipboard.writeText(draft.links.join('\n'));
-    byId('input-notice').textContent = '已复制 ' + draft.links.length + ' 条有效链接。';
+    await navigator.clipboard.writeText(text);
+    if(current===draft)byId('input-notice').textContent = '已复制 ' + current.links.length + ' 条有效链接。';
   } catch {
-    byId('input-notice').textContent = '浏览器无法访问剪贴板，请在输入框中手动复制。';
-    draftInput.focus();
+    if(current!==draft)return;
+    const field=byId('copy-fallback');
+    field.value=text;
+    field.hidden=false;
+    byId('input-notice').textContent = '浏览器未允许自动复制。请复制下方选中的链接。';
+    field.focus();
+    field.select();
   }
 };
 byId('start').onclick = () => submit('start');
@@ -420,8 +447,26 @@ byId('review-retry').onclick = () => {
 byId('stop').onclick = () => { if (selected === activeId) act('stop', {batchId: selected}); };
 byId('downloads').onclick = () => act('downloads');
 byId('reconnect').onclick = () => refresh();
-byId('connection').onclick = () => { byId('setup').open = true; };
-byId('install').querySelector('a').onclick = () => { byId('setup').open = true; };
+const setup=byId('setup');
+const linksToSetup=[byId('connection'),byId('install').querySelector('a')];
+function syncHelp(){
+  for(const entry of linksToSetup){
+    entry.setAttribute('aria-controls','setup');
+    entry.setAttribute('aria-expanded',String(setup.open));
+  }
+  linksToSetup[1].textContent=setup.open?'收起说明 ↑':'安装与连接 ↓';
+}
+for(const entry of linksToSetup)entry.onclick=e=>{
+  e.preventDefault();
+  setup.open=!setup.open;
+  if(setup.open){
+    setup.querySelector('summary').focus({preventScroll:true});
+    setup.scrollIntoView({block:'nearest'});
+  }else entry.focus();
+};
+if(location.hash==='#setup')setup.open=true;
+setup.addEventListener('toggle',syncHelp);
+syncHelp();
 byId('view-active').onclick = () => { selectBatch(activeId); render(); };
 byId('batches').onchange = () => { selectBatch(byId('batches').value); render(); };
 byId('job-filter').onchange = render;

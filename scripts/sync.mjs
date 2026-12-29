@@ -92,11 +92,21 @@ await syncFile('wechat-source/extension/core.js', 'wechat-source/web/core.js');
 for (const file of ['app.js', 'config.js', 'core.js', 'style.css', 'workspace.js']) {
   await syncFile(`wechat-source/web/${file}`, `public/wechat/${file}`);
 }
+// The hosted copy of the archive page adds local batch import and analytics.
+const archiveSource=await readFile(join(root,'wechat-source/web/index.html'),'utf8');
+const archivePage=archiveSource.replaceAll('https://tools.auspex-ai.cn/','/')
+  .replace('</head>', '  <script defer src="/assets/analytics.js?v=6"></script>\n</head>')
+  .replace('<label for="links">','<div id="import-batch" hidden role="status"></div>\n        <label for="links">')
+  .replace('</body>', '<script type="module" src="/assets/bring-articles.js"></script>\n</body>');
+const archiveTarget=join(root,'public/wechat/index.html');
+if(check){
+  if(await readFile(archiveTarget,'utf8')!==archivePage)throw Error('Out of sync: article archive page');
+}else await writeFile(archiveTarget,archivePage);
 // The single-purpose downloader has no workbench. Add the save action only on the main site.
 const quickSource=await readFile(join(root,'utilities/instagram-downloader/public/instagram/index.html'),'utf8');
 const quickPage=quickSource.replace('<div id="posts"></div>',
-  '<button type="button" class="secondary" id="save-selection" disabled>保存这次选择</button><p id="saved-selection" role="status"></p><div id="posts"></div>')
-  .replace('</body>', '<script type="module" src="/assets/save-selection.js"></script>\n</body>');
+  '<button type="button" class="secondary" id="save-selection" disabled>保存到本机</button><p id="saved-selection" role="status"></p><div id="posts"></div>')
+  .replace('</body>', '<script type="module" src="/assets/save-selection.js?v=2"></script>\n</body>');
 const quickTarget=join(root,'public/instagram/index.html');
 if(check){
   if(await readFile(quickTarget,'utf8')!==quickPage)throw Error('Out of sync: quick photo page');

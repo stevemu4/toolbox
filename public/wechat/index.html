@@ -6,13 +6,13 @@
   <meta name="theme-color" content="#f2efe8">
   <title>公众号推文存档 · 轻工具</title>
   <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
   <script defer src="/assets/analytics.js?v=6"></script>
 </head>
 <body>
   <nav class="site-nav" aria-label="网站导航">
     <a class="brand" href="/"><img src="/favicon.svg" height="30" width="30" alt="">轻工具 <small>Toolbox</small></a>
-    <a class="back" href="/#tools">← 全部工具</a>
+    <a class="back" href="/#tools">工具目录</a>
   </nav>
   <div class="ruler" aria-hidden="true"></div>
   <main>
@@ -23,22 +23,22 @@
       </div>
       <a href="#setup" id="connection" class="connection">正在检测扩展…</a>
     </header>
-    <aside id="install" class="install">
-      <div><strong>首次使用需要桌面 Chrome 扩展</strong><p id="connection-help">在运行采集的电脑上安装一次，即可从这里开始存档。</p></div>
+    <aside id="install" class="install" hidden>
+      <div><strong id="install-title">存档需要电脑上的 Chrome 扩展</strong><p id="connection-help">在运行采集的电脑上安装一次，即可从这里开始存档。</p></div>
       <a href="#setup">安装与连接 ↓</a>
     </aside>
-    <div class="workspace">
+    <div class="workspace" id="workspace" data-empty="true">
       <aside class="batch-nav" aria-label="最近批次">
         <h2>最近批次</h2>
         <div id="recent-batches"></div>
         <p id="no-recent" class="hint">连接扩展后显示本机记录。</p>
       </aside>
       <section class="card compose" aria-labelledby="create-title">
-        <header class="card-head"><h2 id="create-title">新建存档</h2><span class="subtle">每批最多 100 篇</span></header>
+        <header class="card-head"><h2 id="create-title">整理文章链接</h2><span class="subtle">每批最多 100 篇</span></header>
         <div id="import-batch" hidden role="status"></div>
         <label for="links">文章链接</label>
         <textarea id="links" placeholder="粘贴公众号文章链接，可一次粘贴多行" spellcheck="false" aria-describedby="count input-help"></textarea>
-        <div class="input-meta"><span id="count" aria-live="polite">已识别 0 篇</span><button type="button" class="text" id="copy-links" disabled>复制有效链接</button></div>
+        <div class="input-meta"><span id="count" aria-live="polite"></span><button type="button" class="text" id="copy-links" disabled>复制有效链接</button></div>
         <p class="hint" id="input-help">支持混合文字，自动识别并去重。</p>
         <button id="append-handoff" type="button" class="secondary" hidden>将首页选中的文章加入草稿</button>
         <div id="draft-conflict" role="status" hidden>
@@ -49,16 +49,17 @@
             <button type="button" class="text" id="keep-draft">保留本页</button>
           </div>
         </div>
-        <details class="settings">
+        <details class="settings" id="archive-settings" hidden>
           <summary>采集设置</summary>
           <div class="field"><label for="interaction">文章展开</label><select id="interaction"><option value="auto">自动识别，必要时暂停</option><option value="review">每篇由我手动展开</option></select></div>
           <p class="hint">图片里有「点击开启」等入口时，可选择手动展开。</p>
           <div class="field"><label for="pace">图片等待时间</label><select id="pace"><option value="450">标准</option><option value="900">较慢网络</option></select></div>
           <label class="checkbox"><input type="checkbox" id="segments" checked> 同时保存分段图</label>
         </details>
-        <button id="start" type="button" class="primary" disabled>开始存档</button>
-        <p id="start-help" class="hint">正在检测连接…</p>
+        <button id="start" type="button" class="primary" hidden disabled>开始存档</button>
+        <p id="start-help" class="hint" hidden>正在检测连接…</p>
         <p id="input-notice" role="status"></p>
+        <textarea id="copy-fallback" rows="3" readonly hidden aria-label="待复制的有效链接" aria-describedby="input-notice"></textarea>
       </section>
       <section class="card results" aria-labelledby="results-title">
         <header class="card-head"><h2 id="results-title">批次与下载</h2><button id="downloads" type="button" class="text" disabled>Chrome 下载记录 ↗</button></header>
@@ -95,7 +96,7 @@
     </details>
   </main>
   <footer><span>轻工具 <i>/</i> 公众号推文存档</span><a href="/privacy/">隐私说明</a></footer>
-  <script type="module" src="app.js?v=5"></script>
+  <script type="module" src="app.js?v=6"></script>
 <script type="module" src="/assets/bring-articles.js"></script>
 </body>
 </html>

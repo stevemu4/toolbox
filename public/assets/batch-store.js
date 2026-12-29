@@ -38,9 +38,11 @@ export function draft(title, kind, urls) {
 /**
  * Verify the revision and update in the same transaction. A closed tab cannot
  * recreate a deleted batch or overwrite a second tab's newer selection.
- * @param {Batch} data @param {boolean} [remove] @returns {Promise<Batch>}
+ * Undo only restores an absent key. Advance past the deleted revision so older
+ * open tabs cannot silently overwrite a restored record.
+ * @param {Batch} data @param {boolean} [remove] @param {boolean} [undo] @returns {Promise<Batch>}
  */
-export async function commitBatch(data, remove=false) {
+export async function commitBatch(data, remove=false, undo=false) {
   const next = structuredClone(data);
   if (!next.title || next.title.length>60 || !next.urls.length ||
       next.urls.length > (next.kind === 'photos' ? 10 : 100)) throw Error('请检查名称和链接数量。');
@@ -52,7 +54,7 @@ export async function commitBatch(data, remove=false) {
       const request = store.get(next.id);
       let conflict = false;
       request.onsuccess = () => {
-        if ((request.result?.revision ?? 0) !== next.revision) {
+        if (undo ? (remove || !!request.result || next.revision < 2) : (request.result?.revision ?? 0) !== next.revision) {
           conflict = true;
           tx.abort();
           return;

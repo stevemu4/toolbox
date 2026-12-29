@@ -438,7 +438,7 @@ function evaluateDiagnosis(ctx) {
   };
   const aiLine = ai
     ? [famText('anthropic', 'Claude/Anthropic'), famText('openai', 'ChatGPT/OpenAI'), famText('google', 'Gemini/AI Studio')].join('；')
-    : '尚未运行 AI 诊断，点击上方「一键快速体检」或下方 AI 检测即可核验。';
+    : '本轮只测了网速。可在「测 AI 连接」中单独检测服务';
 
   const qa = [
     {q:'01 本轮表现',a:stabilityCard.status+' · '+stabilityCard.sub+(ai?' · 最长连续异常 '+ai.maxConsecFail+' 次':'')},
@@ -458,7 +458,7 @@ function evaluateDiagnosis(ctx) {
   ];
 
   return {
-    summary:[stabilityCard.status,cf?'Cloudflare '+workCard.status:ai?.heartbeatTotal?'周期复测 '+workCard.status:'',privacyCard.status].filter(Boolean).join(' · '),
+    summary:[ai?stabilityCard.status:'空载延迟 '+stabilityCard.status,cf?'Cloudflare '+workCard.status:ai?.heartbeatTotal?'周期复测 '+workCard.status:'',privacyCard.status==='同族样本一致'?'同类 IP 样本一致':privacyCard.status==='证据不足'?'出口样本不足':privacyCard.status==='有待核对'?'出口需核对':privacyCard.status].filter(Boolean).join(' · '),
     confidence,
     cards: [stabilityCard, workCard, voiceCard, privacyCard],
     qa,

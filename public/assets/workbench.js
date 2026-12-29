@@ -1,4 +1,4 @@
-import {draft, createBatches, commitBatch, listBatches, snapshot, findChoice} from './batch-store.js';
+import {draft, createBatches, commitBatch, listBatches, snapshot, findChoice} from './batch-store.js?v=2';
 import {canonicalPost} from './instagram-links.js';
 import {parseLinks} from '../wechat/core.js';
 
@@ -30,7 +30,7 @@ function closeRail() {
 $('menu').onclick=()=>{
   const open=$('rail').classList.toggle('open');
   $('menu').setAttribute('aria-expanded',String(open));
-  if(open) $('filter').focus();
+  if(open) ($('filter').hidden?$('rail').querySelector('.brand'):$('filter')).focus();
 };
 function showLedger(show) {
   closeRail();
@@ -61,6 +61,18 @@ async function switchTo(batch) {
   location.reload();
 }
 function list() {
+  const empty=!batches.length;
+  for(const id of ['create','create-small','open-tasks','recent'])$(id).hidden=empty;
+  $('open-log').hidden=!batches.some(b=>b.exports.length);
+  $('filter').hidden=document.querySelector('label[for=filter]').hidden=batches.length<2;
+  if($('filter').hidden)$('filter').value='';
+  if(!current && !empty){
+    text('empty-title','选择批次继续');
+    text('empty-help','从本机批次列表打开已有内容，或新建一组链接。');
+  }else if(empty){
+    text('empty-title','把链接存成批次');
+    text('empty-help','粘贴照片或文章链接，下次用这个浏览器继续挑图或存档。');
+  }
   const term=$('filter').value.toLowerCase().trim();
   const matches=batches.filter(b=>[b.title,...b.urls].some(s=>s.toLowerCase().includes(term)));
   const focused=document.activeElement?.dataset.batch;
@@ -96,33 +108,46 @@ window.addEventListener('beforeunload',event=>{
 
 function importLinks() {
   const photos=new Set(),articles=new Set();
-  for(const raw of $('urls').value.trim().split(/\s+/).filter(Boolean)){
+  const rawText=$('urls').value.trim();
+  const links=rawText.match(/https?:\/\/[^\s<>\[\]()，。；！？、：”’」』》]+/gi)||[];
+  if(rawText&&(!links.length||links.length!==(rawText.match(/https?:\/\//ig)||[]).length))throw Error('请检查粘贴的链接是否完整。');
+  for(const raw of links){
     const article=parseLinks(raw);
-    if(article.length===1 && /^https?:\/\/mp\.weixin\.qq\.com\//.test(raw))articles.add(article[0]);
+    if(article.length===1 && /^https?:\/\/mp\.weixin\.qq\.com\//i.test(raw))articles.add(article[0]);
     else photos.add(canonicalPost(raw));
   }
   if(photos.size>10||articles.size>100)throw Error('最多 10 帖照片和 100 篇文章。');
   if([...articles].join('\n').length>100000)throw Error('文章链接过长，请分批添加。');
   return [[...photos],[...articles]];
 }
+function suggestName(posts=0,articles=0) {
+  const label=posts&&articles?'素材':posts?'照片':articles?'文章':'批次';
+  return label+' · '+date.format(Date.now());
+}
 $('urls').oninput=()=>{
   try{
     const [posts,articles]=importLinks();
-    text('counts',`去重后 · ${posts.length} 帖照片，${articles.length} 篇文章`);
+    $('title').placeholder=suggestName(posts.length,articles.length);
+    text('counts',[posts.length?posts.length+' 帖照片':'',articles.length?articles.length+' 篇文章':''].filter(Boolean).join('，')+(posts.length&&articles.length?' · 自动分成两个批次':''));
     text('problem','');
-  }catch{ text('counts','请按每行一条粘贴，检查链接格式和数量。'); }
+  }catch(error){text('counts',error.message);text('problem','');}
 };
 function edit(next) {
   if(busy)return message('请先完成或停止当前任务。',true);
   if(blocked && next!=='copy')return message('本页有未保存的更改，请先另存副本。',true);
   mode=next;
+  closeRemoval();
+  closeRail();
+  $('title').required=mode!=='new';
+  $('title').placeholder=mode==='new'?suggestName():'请输入名称';
+  text('name-hint',mode==='new'?'批次名称（可选）':'批次名称');
   text('editor-heading',{new:'新建批次',copy:'另存副本',rename:'修改名称'}[mode]);
   $('title').value=mode==='new'?'':mode==='copy'?current.title.slice(0,57)+' 副本':current.title;
   $('source-fields').hidden=mode!=='new';
   $('urls').value='';
   text('problem','');text('counts','最多 10 帖照片和 100 篇文章。');
   editor.showModal();
-  $('title').focus();
+  $(mode==='new'?'urls':'title').focus();
 }
 for(const id of ['create','create-small','first']) $(id).onclick=()=>edit('new');
 $('rename').onclick=()=>edit('rename');
@@ -130,7 +155,7 @@ $('copy-batch').onclick=()=>edit('copy');
 for(const el of document.querySelectorAll('.cancel'))el.onclick=()=>el.closest('dialog').close();
 $('new-form').onsubmit=async event=>{
   event.preventDefault();
-  const title=$('title').value.trim();
+  const title=$('title').value.trim()||(mode==='new'?$('title').placeholder:'');
   if(!title)return text('problem','请输入批次名称。');
   $('confirm').disabled=true;
   try {
@@ -159,10 +184,71 @@ $('new-form').onsubmit=async event=>{
   }catch(error){text('problem',error instanceof DOMException?'本机写入失败，请检查存储权限与可用空间。':error.message);}
   finally{$('confirm').disabled=false;}
 };
-$('forget').onclick=async()=>{
-  if(busy||!confirm('移除这个批次的本机链接、选择和导出记录？已下载的文件和扩展归档将保留。'))return;
-  await pending;
-  try{await commitBatch(current,true);blocked=false;history.replaceState(null,'',location.pathname);location.reload();}catch(error){report(error);}
+let removed=null;
+function closeRemoval(focus=false){
+  $('remove-panel').hidden=true;
+  $('forget').setAttribute('aria-expanded','false');
+  if(focus)$('forget').focus();
+}
+function allowRemoval(){
+  if(!current || busy || writing || blocked || staged){
+    message(busy||writing?'请先等待正在进行的任务结束。':'还有改动未保存，请先保存或另存副本。',true);
+    return false;
+  }
+  return true;
+}
+$('forget').onclick=()=>{
+  if(!$('remove-panel').hidden)return closeRemoval(true);
+  if(!allowRemoval())return;
+  text('remove-question','移除「'+current.title+'」？');
+  $('remove-panel').hidden=false;
+  $('forget').setAttribute('aria-expanded','true');
+  $('keep').focus();
+};
+$('keep').onclick=()=>closeRemoval(true);
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape' || document.querySelector('dialog[open]'))return;
+  if(!$('remove-panel').hidden)closeRemoval(true);
+  else if($('rail').classList.contains('open')){closeRail();$('menu').focus();}
+});
+$('confirm-remove').onclick=async()=>{
+  if($('remove-panel').hidden||!allowRemoval())return;
+  busy=true;
+  $('current').inert=true;
+  try{
+    removed=await commitBatch(current,true);
+    batches=batches.filter(b=>b.id!==removed.id);
+    current=undefined;
+    history.replaceState(null,'',location.pathname);
+    closeRemoval();
+    list();showLedger(false);message('');
+    text('removed-note','已移除「'+removed.title+'」。离开本页前可以撤销。');
+    $('removed').hidden=false;
+    $('recover').focus();
+  }catch(error){report(error);}
+  finally{busy=false;$('current').inert=false;}
+};
+$('dismiss').onclick=()=>{
+  if(busy)return;
+  removed=null;$('removed').hidden=true;$('first').focus();
+};
+$('recover').onclick=async()=>{
+  if(!removed||busy)return;
+  busy=true;
+  $('recover').disabled=true;
+  try{
+    const restored=await commitBatch(removed,false,true);
+    removed=null;
+    current=restored;
+    batches.unshift(restored);
+    $('removed').hidden=true;
+    $('filter').value='';
+    history.replaceState(null,'','#id='+encodeURIComponent(restored.id));
+    list();showLedger(false);
+    message('已恢复「'+restored.title+'」，已保存到本机。');
+    $('rename').focus({preventScroll:true});
+  }catch(error){report(error);}
+  finally{busy=false;$('recover').disabled=false;}
 };
 
 function inspect(entry) {
@@ -212,6 +298,7 @@ function installPhotos() {
       return !card.hidden;
     });
     $('view-options').hidden=!entries.length;
+    if(!entries.length){$('details').hidden=true;$('choose').hidden=false;}
     const active=scope!=='all'||Boolean(term);
     $('select-visible').hidden=!active;
     $('select-visible').disabled=busy||!visible.some(e=>!e.input.checked);
@@ -256,6 +343,7 @@ function installPhotos() {
     return changed || Boolean(prior && prior.length!==entries.length);
   };
   $('photos').sync=(tasks,phase)=>{
+    if(!current)return;
     busy=phase!=='idle';
     entries=tasks.flatMap(t=>t.photos);
     if(busy||!tasks.length){filterPhotos();return;}
@@ -344,7 +432,7 @@ async function start(){
   }else{
     text('subtitle','Instagram 照片 · 读取后自动保存来源与选择');
     installPhotos();
-    await import('./instagram.js?v=14');
+    await import('./instagram.js?v=16');
   }
 }
 start().catch(error=>{

@@ -146,3 +146,21 @@ footer a:hover { color: var(--accent-ink); }
 .photo-progress:not(:empty) { display: block; padding: 6px; background: var(--paper-2); color: var(--ink); text-align: center; font-size: .8125rem; }
 #save-partial { margin-top: 10px; }
 #download-status { overflow-wrap: anywhere; }
+
+.workspace:has(#results[hidden]){display:block}
+.workspace:has(#results[hidden]) .result-panel,#status:empty{display:none}
+.workspace:has(#results[hidden]) .input-panel{position:static}
+main:not(#content)>.workspace{display:block}
+main:not(#content) .input-panel{position:static}
+main:not(#content) .result-panel{margin-top:14px}
+@media(min-width:761px){
+ main:not(#content) #link-form{display:grid;grid-template-columns:minmax(0,1fr) clamp(160px,17vw,224px);gap:20px;align-items:center}
+ main:not(#content) #links{min-height:76px;height:76px}
+ main:not(#content) .actions{margin:0}
+}
+#cancel{flex:1;min-height:52px;font-size:15px}
+#cancel,#stop-download{color:var(--danger);background:var(--surface);border-color:currentColor}
+#stop-download{margin-left:auto}
+#saved-selection:empty{display:none}
+#saved-selection{font-size:.875rem;margin:10px 0}
+#saved-selection a{color:var(--accent-ink);text-decoration:underline}

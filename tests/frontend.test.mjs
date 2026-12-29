@@ -23,11 +23,11 @@ function makeHome(clipboard) {
   const message = { textContent: '' };
   const copy = { hidden: true, addEventListener: (k, f) => { listeners['copy:' + k] = f; } };
   const ctx = vm.createContext({
-    parseLinks, canonicalPost, Error, HTMLInputElement, navigator: { clipboard },
+    parseLinks, canonicalPost, Error, HTMLInputElement, navigator: { clipboard },window:{addEventListener(){}},
     URL,
     URLSearchParams,
     location: { assign: url => { navigated = url; } },
-    document: { getElementById: id => ({ 'link-form': form, 'quick-link': input, 'link-message': message, 'copy-link': copy }[id]) },
+    document: { getElementById: id => ({ 'link-form': form, 'open-link':{}, 'quick-link': input, 'link-message': message, 'copy-link': copy }[id]) },
   });
   vm.runInContext(source, ctx);
   return {
@@ -68,7 +68,8 @@ test('IG home and photo page agree on canonical output, reject HTTP and drop tra
     assert.throws(() => extract(raw), { message: home.message.textContent });
   }
   home.type(expected+'，'+expected);
-  assert.equal(home.submit(), null);
+  assert.match(home.message.textContent,/合并重复/);
+  assert.equal(home.submit(), '/instagram/#'+new URLSearchParams({url:expected}));
   assert.deepEqual(extract(home.input.value), [expected]);
 });
 
@@ -100,7 +101,7 @@ test('stale clipboard result cannot replace feedback for another post', async ()
   page.type('https://instagram.com/p/ABC/');
   resolve();
   await pending;
-  assert.match(page.message.textContent, /Instagram/);
+  assert.match(page.message.textContent, /1 个帖子/);
 });
 
 test('Instagram route serves the downloader and same-origin assets', () => {
